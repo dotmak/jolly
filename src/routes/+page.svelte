@@ -131,7 +131,7 @@
 			bind:checked={prefs.autoCheck}
 			label="Auto-check FileList"
 			disabled={!flOn}
-			title="Search FileList for visible titles automatically. Stops when the hourly API budget hits the reserve."
+			title="Search FileList for titles on screen (1 API call each, results kept 3 days). Uses at most {app.status?.rate?.autoLimit ?? 50} calls per hour."
 		/>
 	</div>
 </div>

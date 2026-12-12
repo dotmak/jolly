@@ -109,6 +109,8 @@ export interface RateStatus {
 	used: number;
 	remaining: number;
 	reserve: number;
+	/** automatic availability checks stop once `used` reaches this */
+	autoLimit: number;
 	resetAt: number | null;
 	blockedUntil: number | null;
 	blockReason: string | null;

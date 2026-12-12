@@ -16,7 +16,7 @@
 		if (!rate) return '';
 		if (rate.blockedUntil) return `Paused until ${clock(rate.blockedUntil)}: ${rate.blockReason}`;
 		const reset = rate.resetAt ? ` · next call frees up at ${clock(rate.resetAt)}` : '';
-		return `${rate.used} of ${rate.limit} FileList API calls used in the last hour${reset}. Automatic checks stop at ${rate.reserve} remaining.`;
+		return `${rate.used} of ${rate.limit} FileList API calls used in the last hour${reset}. Automatic checks stop after ${rate.autoLimit} calls/hour.`;
 	});
 </script>
 

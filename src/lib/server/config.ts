@@ -52,6 +52,10 @@ function build() {
 			passkey: str('FILELIST_PASSKEY'),
 			hourlyLimit: int('FILELIST_HOURLY_LIMIT', 150),
 			reserve: int('FILELIST_RESERVE', 25),
+			/** max calls per hour automatic availability checks may use (manual searches still get the rest) */
+			autoLimit: int('FILELIST_AUTO_LIMIT', 50),
+			/** how long an availability result is trusted before automatic checks search it again */
+			availabilityHours: int('FILELIST_AVAILABILITY_HOURS', 72),
 			cacheHours: int('FILELIST_CACHE_HOURS', 12),
 			pollMinutes: int('FILELIST_POLL_MINUTES', 30),
 			movieCategories: ints('FILELIST_MOVIE_CATEGORIES', '1,2,3,4,6,19,20,26'),

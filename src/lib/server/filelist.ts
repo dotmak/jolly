@@ -49,6 +49,7 @@ export function rateStatus(): RateStatus {
     used: Number(row.n),
     remaining: Math.max(0, c.hourlyLimit - Number(row.n)),
     reserve: c.reserve,
+    autoLimit: Math.max(0, Math.min(c.autoLimit, c.hourlyLimit - c.reserve)),
     resetAt: row.oldest ? Number(row.oldest) + HOUR : null,
     blockedUntil: blocked?.until ?? null,
     blockReason: blocked?.reason ?? null,
@@ -340,8 +341,8 @@ async function searchCached(
   key: string,
   params: Record<string, string | number | undefined>,
   refresh = false,
+  ttl = cfg().filelist.cacheHours * HOUR,
 ): Promise<SearchResult> {
-  const ttl = cfg().filelist.cacheHours * HOUR;
   const row = db()
     .prepare('SELECT results, fetched_at FROM fl_search WHERE key = ?')
     .get(key) as { results: string; fetched_at: number } | undefined;
@@ -511,19 +512,29 @@ export function availabilityFromCache(imdb: string): Availability {
   return UNKNOWN;
 }
 
-/** Availability, searching FileList if unknown and the budget allows (keeps a reserve). */
+/**
+ * Availability for automatic badge checks. Searches FileList only when nothing is known
+ * (or the last search is older than FILELIST_AVAILABILITY_HOURS), and only while the
+ * hour's usage is under FILELIST_AUTO_LIMIT, so manual searches keep their budget.
+ */
 export async function availabilityLive(imdb: string): Promise<Availability> {
   const current = availabilityFromCache(imdb);
-  const ttl = cfg().filelist.cacheHours * HOUR;
+  const ttl = cfg().filelist.availabilityHours * HOUR;
   const fresh =
     current.source === 'search' && Date.now() - (current.checkedAt ?? 0) < ttl;
   if (fresh || current.source === 'index') return current;
 
   const st = rateStatus();
-  if (st.blockedUntil || st.remaining <= st.reserve)
+  if (st.blockedUntil || st.remaining <= st.reserve || st.used >= st.autoLimit)
     return { ...current, reason: 'budget' };
   try {
-    const r = await searchImdb(imdb);
+    // Same cache entry as searchImdb(), but trusted for the longer availability TTL.
+    const r = await searchCached(
+      `imdb:${imdb}`,
+      { action: 'search-torrents', type: 'imdb', query: imdb },
+      false,
+      ttl,
+    );
     return summarize(r.torrents, r.fetchedAt, 'search');
   } catch (e) {
     return { ...current, reason: e instanceof Error ? e.message : String(e) };

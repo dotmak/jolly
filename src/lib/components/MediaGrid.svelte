@@ -28,20 +28,62 @@
 	);
 	const hidden = $derived(items.length - shown.length);
 
-	// Fill in FileList availability: cached first (free), then live searches within the budget.
+	// 1) Cached availability for everything loaded – free, no FileList calls.
 	$effect(() => {
 		const imdbs = items.map((i) => i.imdb).filter((x): x is string => !!x);
-		const enabled = flOn;
+		if (!flOn || !imdbs.length) return;
+		untrack(() => void loadCached(imdbs));
+	});
+
+	// 2) Live FileList searches (1 API call each) only for posters actually on screen,
+	//    once they've stayed there briefly – scrolling past titles costs nothing.
+	//    With "Only on FileList" on, unknown titles are hidden, so check everything loaded instead.
+	const visible = new Set<string>();
+	let tick = $state(0);
+	let io: IntersectionObserver | undefined;
+
+	function observe(el: HTMLElement, imdb: string | null) {
+		if (!imdb) return;
+		el.dataset.imdb = imdb;
+		io?.observe(el);
+		return {
+			destroy() {
+				io?.unobserve(el);
+				visible.delete(imdb);
+			}
+		};
+	}
+
+	$effect.pre(() => {
+		io = new IntersectionObserver(
+			(entries) => {
+				for (const e of entries) {
+					const id = (e.target as HTMLElement).dataset.imdb!;
+					if (e.isIntersecting) visible.add(id);
+					else visible.delete(id);
+				}
+				tick++;
+			},
+			{ threshold: 0.5 }
+		);
+		return () => io?.disconnect();
+	});
+
+	$effect(() => {
+		void tick;
 		const auto = prefs.autoCheck;
-		if (!enabled || !imdbs.length) return;
+		const all = filtering;
+		const loaded = items.map((i) => i.imdb).filter((x): x is string => !!x);
+		if (!flOn || !auto) return;
 		const ctrl = new AbortController();
-		untrack(() => {
-			void (async () => {
-				await loadCached(imdbs);
-				if (auto && !ctrl.signal.aborted) await checkLive(imdbs, ctrl.signal);
-			})();
-		});
-		return () => ctrl.abort();
+		const t = setTimeout(() => {
+			const targets = all ? loaded : [...visible];
+			if (targets.length) void checkLive(targets, ctrl.signal);
+		}, 700);
+		return () => {
+			clearTimeout(t);
+			ctrl.abort();
+		};
 	});
 
 	// Infinite scroll (disabled while filtering so it can't page through everything).
@@ -64,12 +106,14 @@
 
 <div class="grid">
 	{#each shown as item (item.type + item.id)}
-		<PosterCard
-			{item}
-			avail={item.imdb ? availability.get(item.imdb) : undefined}
-			checking={!!item.imdb && checking.has(item.imdb)}
-			onopen={() => openTitle(item.type, item.id)}
-		/>
+		<div class="cell" use:observe={item.imdb}>
+			<PosterCard
+				{item}
+				avail={item.imdb ? availability.get(item.imdb) : undefined}
+				checking={!!item.imdb && checking.has(item.imdb)}
+				onopen={() => openTitle(item.type, item.id)}
+			/>
+		</div>
 	{/each}
 	{#if loading}
 		{#each Array(12) as _, i (i)}
@@ -106,6 +150,7 @@
 	@media (max-width: 600px) {
 		.grid { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 18px 12px; }
 	}
+	.cell { display: flex; flex-direction: column; min-width: 0; }
 	.ph { display: flex; flex-direction: column; gap: 8px; }
 	.ph .poster { aspect-ratio: 2 / 3; border-radius: var(--radius); }
 	.ph .line { height: 14px; width: 70%; border-radius: 4px; }

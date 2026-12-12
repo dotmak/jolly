@@ -25,7 +25,7 @@ TMDB (popular per platform) ─► IMDb id ─► FileList search ─► pick fo
 - Every call is counted in SQLite, so the limit holds across restarts. The header shows how many calls are left.
 - Search results are cached (12 h by default). A *Refresh* within 2 minutes of the last fetch is ignored.
 - A background poll of *latest torrents* (2 calls every 30 min) fills an index that powers the badges without spending searches.
-- Automatic availability checks stop at `FILELIST_RESERVE` remaining calls (default 25), so manual searches still work.
+- Automatic availability checks only search posters that are actually on screen, one at a time, and use at most `FILELIST_AUTO_LIMIT` calls per hour (default 50), so manual searches still work. Their results are trusted for `FILELIST_AVAILABILITY_HOURS` (default 72).
 - If FileList returns 429, or rejects your credentials, all calls pause for 15 or 10 minutes, so a wrong passkey can't get your account banned.
 
 ## Setup (Windows, qBittorrent installed natively)
