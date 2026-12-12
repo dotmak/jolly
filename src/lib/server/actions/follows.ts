@@ -63,9 +63,22 @@ function setFields(tmdbId: number, fields: Partial<Row>) {
 // What has aired / what we already have
 // ---------------------------------------------------------------------------
 
-/** Aired episodes from the follow's start point up to TMDB's last aired episode. */
+/**
+ * TMDB's newest episode that is out. TMDB only moves an episode from "next" to "last aired" some
+ * time after its air date (and we cache details for hours), while simulcasts are on FileList the
+ * same day. So the "next" episode counts as out once its air date has come; the 12 h lead covers
+ * releases that land the evening before (air dates are often in the broadcaster's time zone).
+ */
+function latestOut(d: TitleDetails): TitleDetails['lastEpisode'] {
+	const next = d.nextEpisode;
+	const airs = next?.airDate ? Date.parse(next.airDate) : NaN;
+	if (next && airs <= Date.now() + 12 * HOUR) return next;
+	return d.lastEpisode;
+}
+
+/** Aired episodes from the follow's start point up to the newest one out. */
 function airedSince(r: Row, d: TitleDetails): Ep[] {
-	const last = d.lastEpisode;
+	const last = latestOut(d);
 	if (!last) return [];
 	const out: Ep[] = [];
 	for (let s = r.from_season; s <= last.season && out.length < 500; s++) {
@@ -164,7 +177,8 @@ async function grab(r: Row, missing: Ep[]): Promise<number> {
 /** Whether to spend a FileList search on this series now. */
 function searchDue(r: Row, d: TitleDetails, missing: Ep[]): boolean {
 	if (!r.imdb || !missing.length) return false;
-	const lastAir = d.lastEpisode?.airDate ? Date.parse(d.lastEpisode.airDate) : 0;
+	const out = latestOut(d);
+	const lastAir = out?.airDate ? Date.parse(out.airDate) : 0;
 	// New episodes usually show up within hours: search every 2 h for a fresh episode, otherwise twice a day.
 	const interval = Date.now() - lastAir < 4 * 24 * HOUR ? 2 * HOUR : 12 * HOUR;
 	if (r.searched_at && Date.now() - r.searched_at < interval) return false;
@@ -192,7 +206,7 @@ export async function checkFollow(tmdbId: number, opts: { allowSearch?: boolean 
 			setFields(r.tmdb_id, { searched_at: Date.now() });
 			// Searches without a season return the newest ~100 torrents for the title; ask per season when older.
 			const seasons = [...new Set(still.map((m) => m.season))];
-			const latest = d.lastEpisode?.season;
+			const latest = latestOut(d)?.season;
 			for (const s of seasons.slice(-2)) {
 				await fl.searchImdb(r.imdb!, { season: s === latest && seasons.length === 1 ? undefined : s, refresh: true });
 			}
