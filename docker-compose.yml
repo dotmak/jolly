@@ -12,7 +12,8 @@ services:
       # Put `LIBRARY_MOUNT=` (empty) in .env to list folders through qBittorrent 5+ instead.
       LIBRARY_MOUNT: ${LIBRARY_MOUNT-/library}
     ports:
-      - '${HOST_PORT:-3000}:3000'
+      # HOST_BIND (optional) limits it to one host address, e.g. 127.0.0.1 or the LAN IP.
+      - '${HOST_BIND:-}${HOST_BIND:+:}${HOST_PORT:-3000}:3000'
     volumes:
       - media-discovery-data:/data
       # Read-only view of the folder you pick download locations from.

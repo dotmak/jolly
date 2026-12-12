@@ -35,164 +35,269 @@ TMDB (popular per platform) ─► IMDb id ─► FileList search ─► pick fo
 - Following: new episodes are matched against uploads the app has already seen (free). Only if an aired episode is still missing does it spend one search for that series. That happens at most every 2 h while the episode is fresh and every 12 h after that, and counts toward `FILELIST_AUTO_LIMIT`.
 - If FileList returns 429, or rejects your credentials, all calls pause for 15 or 10 minutes, so a wrong passkey can't get your account banned.
 
-## Setup
+## Setup (Docker)
 
-### What you need
+### Before you start
 
-| | Where to get it |
-|---|---|
-| **Docker** | Windows/macOS: [Docker Desktop](https://www.docker.com/products/docker-desktop/) (on Windows with the WSL 2 backend). Linux: Docker Engine + the Compose plugin. |
-| **TMDB API key** (free) | <https://www.themoviedb.org/settings/api>. Either the v3 *API Key* or the v4 *Read Access Token* works. |
-| **FileList username + passkey** | See [Getting your FileList passkey](#getting-your-filelist-passkey) below. |
-| **qBittorrent** with the Web UI on | See [qBittorrent](#qbittorrent) below. |
-| **Jellyfin** *(optional)* | An API key from *Dashboard → API Keys*. |
+You need four things. Each one is explained in [Where to find each value](#where-to-find-each-value).
 
-### Getting your FileList passkey
+- [ ] **Docker**. Windows/macOS: install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and start it. Linux: install Docker Engine with the Compose plugin.
+- [ ] A **TMDB API key** (free).
+- [ ] Your **FileList username + passkey**.
+- [ ] **qBittorrent** with its **Web UI turned on** and a password set.
 
-The app uses your FileList **username** and **passkey**, never your password. Both the FileList API and the `.torrent` downloads use the passkey.
+Jellyfin is optional.
 
-1. Log in to <https://filelist.io>.
-2. Open your **profile options**: click your username at the top, then go to the profile options / settings page.
-3. Find **Passkey**. It's a 32-character string of letters and numbers. Copy it.
-4. Put it in `.env`, with your username exactly as you log in:
+### Install in 5 steps
 
-   ```env
-   FILELIST_USERNAME=your_username
-   FILELIST_PASSKEY=0123456789abcdef0123456789abcdef
-   ```
-
-Keep the passkey private. Anyone who has it can download on your account and affect your ratio. If it leaks, reset it from the same profile options page, update `.env`, and restart (`docker compose up -d`).
-
-If the app shows *"FileList rejected the credentials"*, the username or passkey is wrong. The app pauses FileList calls for 10 minutes after that, so it can't trigger a ban by retrying. Fix `.env` and restart.
-
-### qBittorrent
-
-*Tools → Options → Web UI*:
-
-- Enable it and **set a username and password**. FileList disables accounts whose auto-download tools are unprotected.
-- Keep *IP address* as `*` and note the port (default 8080).
-- If *Host header validation* is on, add `host.docker.internal` to the server domains.
-- If the app shows qBit as disconnected, allow that port in Windows Firewall.
-
-### Clean Docker setup (from scratch)
-
-1. **Get the code.**
-
-   ```bash
-   git clone https://github.com/dotmak/media-discovery.git
-   cd media-discovery
-   ```
-
-2. **Create your settings file.** Everything machine-specific lives in `.env`; `docker-compose.yml` doesn't need editing.
-
-   ```bash
-   cp .env.example .env        # Windows PowerShell: copy .env.example .env
-   ```
-
-   At minimum, set these in `.env`:
-
-   | Setting | Value |
-   |---|---|
-   | `APP_PASSWORD` | A real password, not `change-me`. The app refuses to start without one. |
-   | `TMDB_API_KEY` | Your TMDB key. |
-   | `TMDB_REGION` | Your country (`RO`, `US`, …). Streaming catalogues differ per country. |
-   | `FILELIST_USERNAME`, `FILELIST_PASSKEY` | From [your profile options](#getting-your-filelist-passkey). |
-   | `QBIT_URL`, `QBIT_USERNAME`, `QBIT_PASSWORD` | qBittorrent on the same PC: keep `http://host.docker.internal:8080`. |
-   | `LIBRARY_ROOT` | Your media folder **as qBittorrent sees it**, e.g. `T:/` or `/mnt/media`. See [Download locations](#download-locations). |
-
-3. **Build and start.**
-
-   ```bash
-   docker compose up -d --build
-   ```
-
-4. **Check it's running.**
-
-   ```bash
-   docker compose ps                 # STATUS should become "healthy" after ~15 s
-   docker compose logs -f            # "Listening on http://0.0.0.0:3000"; Ctrl+C to stop following
-   ```
-
-5. **Open it** at `http://localhost:3000` and sign in with `APP_USERNAME` / `APP_PASSWORD`. The header shows a dot for FileList and qBit. If something isn't configured, a yellow banner names the missing `.env` setting.
-
-6. **Other devices (phone, TV).** Open `http://<pc-ip>:3000` (find the IP with `ipconfig` / `ip a`). On Windows you may first need to allow the port through the firewall, from an **admin** PowerShell:
-
-   ```powershell
-   New-NetFirewallRule -DisplayName "Media Discovery (3000)" -Direction Inbound -Protocol TCP -LocalPort 3000 -Action Allow -Profile Private
-   ```
-
-   Give the PC a fixed IP in your router (a DHCP reservation) so bookmarks keep working.
-
-#### Everyday commands
+**1. Download the app**
 
 ```bash
-docker compose up -d                  # apply .env changes (restart with the new settings)
-git pull && docker compose up -d --build   # update to the latest version
-docker compose logs -f                # watch the logs
-docker compose down                   # stop (your data is kept)
+git clone https://github.com/dotmak/media-discovery.git
+cd media-discovery
 ```
 
-#### Your data
+(No git? On GitHub click **Code → Download ZIP**, unzip it, and open a terminal in that folder.)
 
-The cache, FileList API call log, download history, followed series and remembered folders live in the Docker volume `media-discovery-data`. It survives `down`, rebuilds and updates.
+**2. Create your settings file**
 
 ```bash
-# back up
+cp .env.example .env
+```
+
+On Windows PowerShell use `copy .env.example .env`.
+
+**3. Fill in the top section of `.env`** (marked `STEP 1`). Open it in any text editor. It should end up looking like this:
+
+```env
+APP_USERNAME=admin
+APP_PASSWORD=a-password-you-choose
+TMDB_API_KEY=eyJhbGciOi...            # your TMDB key
+TMDB_REGION=RO                         # your country
+FILELIST_USERNAME=your_filelist_name
+FILELIST_PASSKEY=0123456789abcdef0123456789abcdef
+QBIT_URL=http://host.docker.internal:8080
+QBIT_USERNAME=admin
+QBIT_PASSWORD=your-qbittorrent-webui-password
+LIBRARY_ROOT=T:/                       # your media drive, see below
+```
+
+Leave everything below `STEP 1` alone; the defaults are fine.
+
+**4. Start it**
+
+```bash
+docker compose up -d --build
+```
+
+The first build takes a few minutes. After that it starts on its own whenever Docker starts.
+
+**5. Open it** at **<http://localhost:3000>** and sign in with `APP_USERNAME` / `APP_PASSWORD`.
+
+The header shows a green dot for **FileList** and **qBit** when they're connected. If something is missing, a yellow banner says which setting to fix. Settings (⚙) shows the status of every connection.
+
+**Done.** To use it on a TV or phone, see [Open it on your TV or phone](#open-it-on-your-tv-or-phone).
+
+> **Changed `.env` later?** Run `docker compose up -d` to apply it. `docker compose restart` does *not* re-read `.env`.
+
+---
+
+### Where to find each value
+
+#### TMDB API key
+
+1. Create a free account at <https://www.themoviedb.org/signup>.
+2. Go to <https://www.themoviedb.org/settings/api> and request an API key (choose *Developer*, any app name and URL is fine).
+3. Copy either the **API Key** or the long **API Read Access Token** into `TMDB_API_KEY`. Both work.
+
+#### FileList username + passkey
+
+The app uses your **passkey**, never your password.
+
+1. Log in to <https://filelist.io>.
+2. Click your **username** at the top, then open **profile options**.
+3. Copy the **Passkey** (32 letters and numbers) into `FILELIST_PASSKEY`.
+4. Put your username exactly as you log in into `FILELIST_USERNAME`.
+
+Keep the passkey private: anyone with it can download on your account. If it leaks, reset it on the same page, update `.env` and run `docker compose up -d`.
+
+#### qBittorrent Web UI
+
+In qBittorrent: **Tools → Options → Web UI**:
+
+1. Tick **Web User Interface (Remote control)**.
+2. Leave *IP address* as `*` and *Port* as `8080`.
+3. Set a **username and password** (FileList bans unprotected auto-download setups). Put them in `QBIT_USERNAME` / `QBIT_PASSWORD`.
+4. Untick **Enable Host header validation**, or add `host.docker.internal` to its list.
+
+`QBIT_URL` depends on where qBittorrent runs:
+
+| qBittorrent runs… | `QBIT_URL` |
+|---|---|
+| on the same computer as Docker (most common) | `http://host.docker.internal:8080` *(default)* |
+| on another computer / NAS | `http://192.168.1.20:8080` *(that machine's IP)* |
+| in its own Docker container | see [qBittorrent in its own container](#qbittorrent-in-its-own-container) |
+
+#### Your media folder (`LIBRARY_ROOT`)
+
+This is the drive or folder your movies and series live in, **written the way qBittorrent sees it**. When you click *Download*, the app lets you pick a folder inside it (e.g. `TV Series\Severance (2022)`), and qBittorrent saves there.
+
+| Your setup | `LIBRARY_ROOT` |
+|---|---|
+| Windows, media on drive T: | `T:/` |
+| Windows, media in a folder | `D:/Media` |
+| Linux, qBittorrent installed normally | `/mnt/media` |
+| Don't want a folder picker | *(leave empty)* – qBittorrent's default folder is used |
+
+The app only **reads** folder names to show them; qBittorrent does all the writing.
+
+> **Windows:** if the folder picker shows nothing, open Docker Desktop → **Settings → Resources → File sharing** and make sure the drive is allowed (only needed on older, non-WSL 2 setups).
+
+#### Jellyfin (optional)
+
+Shows an **In library** badge and refreshes the library when a download finishes. Uncomment in `.env`:
+
+```env
+JELLYFIN_URL=http://host.docker.internal:8096
+JELLYFIN_API_KEY=...     # Jellyfin: Dashboard → API Keys → +
+```
+
+---
+
+### Open it on your TV or phone
+
+Other devices on your home Wi-Fi open **`http://<computer-ip>:3000`**, for example `http://192.168.1.39:3000`.
+
+**1. Find the computer's IP.** Use the address that starts with `192.168.` or `10.`:
+
+| System | Command |
+|---|---|
+| Windows | `ipconfig` → *IPv4 Address* |
+| Linux | `hostname -I` |
+| macOS | `ipconfig getifaddr en0` |
+
+**2. Allow it through the firewall.**
+
+- **Windows.** First make sure your network is **Private**: *Settings → Network & internet → Wi-Fi (or Ethernet) → your network → Private*. Then open **PowerShell as administrator** (right-click Start → *Terminal (Admin)*) and paste:
+
+  ```powershell
+  New-NetFirewallRule -DisplayName "Media Discovery" -Direction Inbound -Protocol TCP -LocalPort 3000 -Action Allow -Profile Private -RemoteAddress LocalSubnet
+  ```
+
+  This only lets in devices on your own home network. To undo it: `Remove-NetFirewallRule -DisplayName "Media Discovery"`.
+
+- **Linux.** Nothing to do. Docker opens the port itself. Note that `ufw`/`firewalld` rules don't apply to Docker ports; see [Linux: keep it on the home network only](#linux-keep-it-on-the-home-network-only) if the machine is also reachable from the internet.
+
+- **macOS.** Nothing to do. If the firewall asks whether Docker may accept connections, click **Allow**.
+
+**3. Give the computer a fixed IP** in your router (look for *DHCP reservation* or *static lease*), so the address doesn't change and your TV bookmark keeps working.
+
+**On the TV:** open the address in the TV's browser, sign in once (it's remembered), and bookmark it. TVs get a smaller layout automatically; adjust it with **− 100% +** in the header.
+
+> **Don't** forward port 3000 in your router; that would put the app on the internet. For access away from home, use a VPN such as [Tailscale](https://tailscale.com/) or WireGuard.
+
+---
+
+### Troubleshooting
+
+Start with `docker compose logs --tail 50`. Most problems are named there.
+
+| Problem | Fix |
+|---|---|
+| Page says *"set APP_PASSWORD"* | `APP_PASSWORD` is empty in `.env`. Set it, then `docker compose up -d`. |
+| I changed `.env` but nothing changed | Run `docker compose up -d` (not `restart`). |
+| **qBit** dot is red | Web UI on? Username/password right? Host header validation off? qBittorrent on another machine → use its IP in `QBIT_URL`, and allow port 8080 in that machine's firewall. |
+| *"FileList rejected the credentials"* | Username or passkey wrong (passkey, not password). Fix `.env` and `docker compose up -d`. The app pauses FileList for 10 min after this, so it can't get you banned. |
+| Badges stop appearing for a while | The hourly FileList budget for automatic checks is used up. They resume within the hour; opening a title still searches. |
+| Folder picker is empty / not shown | Check `LIBRARY_ROOT`. On Windows, see the *File sharing* note above. |
+| Downloads land in the wrong place | `LIBRARY_ROOT` must be the path **qBittorrent** uses, e.g. `T:/`, not a Docker path. |
+| TV/phone can't open it | Same Wi-Fi as the computer? Network set to *Private* and firewall rule added (Windows)? Did the computer's IP change? Test `http://<computer-ip>:3000` on the computer itself first. |
+| Port 3000 already in use | Set `HOST_PORT=3001` in `.env`, `docker compose up -d`, and open `:3001`. |
+
+### Everyday commands
+
+Run these in the app folder:
+
+```bash
+docker compose up -d                        # apply .env changes
+git pull && docker compose up -d --build    # update to the latest version
+docker compose logs -f                      # watch the logs (Ctrl+C to stop watching)
+docker compose ps                           # is it running? (STATUS: healthy)
+docker compose down                         # stop it (your data is kept)
+```
+
+### Your data
+
+Followed series, download history, cache and remembered folders are kept in the Docker volume `media-discovery-data`. Updates, rebuilds and `down` keep it.
+
+```bash
+# back up to media-discovery-data.tgz in the current folder
 docker run --rm -v media-discovery-data:/data -v "$PWD":/backup alpine tar czf /backup/media-discovery-data.tgz -C /data .
 # start completely fresh (deletes followed series, history and cache!)
 docker compose down -v
 ```
 
-## Download locations
+---
 
-All paths live in `.env`. `docker-compose.yml` is generic, so moving to another machine means editing `.env` only.
+## Advanced
 
-| Setting | Meaning | Windows (now) |
-|---|---|---|
-| `LIBRARY_ROOT` | Folder you pick download locations from, **as qBittorrent sees it** | `T:/` |
-| `LIBRARY_HOST_PATH` | Host folder mounted read-only into the container so the app can list it. Defaults to `LIBRARY_ROOT` | *(unset)* |
-| `LIBRARY_MOUNT` | Where the app reads it. Compose sets `/library`. Set it to empty to list folders through qBittorrent 5.0+ instead of a mount | *(set by compose)* |
+### qBittorrent in its own container
 
-The browser only works with paths *relative* to the root, and the server rejects anything outside it. Before sending to qBittorrent it turns the relative path back into qBittorrent's form, e.g. `T:\Media\TV Series\The Last of Us (2023)`. The app only ever **reads** folder names; qBittorrent does all the writing.
+For example `linuxserver/qbittorrent` with the host folder `/mnt/media` mounted at `/media` inside it. qBittorrent sees `/media`, but this app needs the real host folder to list it:
 
-Tips:
-- `QBIT_SAVE_PATH_MOVIES` / `QBIT_SAVE_PATH_TV` (optional) pre-select a folder the first time. Without them the app looks for folders named like *Movies* or *TV Series*.
-- Set `QBIT_INCOMPLETE_PATH` (or qBittorrent's *Keep incomplete torrents in*) so Jellyfin doesn't index half-downloaded files.
-- Torrents keep seeding from the library folder, which keeps your FileList ratio healthy.
-
-### Moving to a Linux Docker host later
-
-Only `.env` changes. Your remembered folders are relative paths, so they keep working if the folder layout stays the same.
-
-**qBittorrent installed on the host** (media at `/mnt/media`):
 ```env
-QBIT_URL=http://host.docker.internal:8080
-LIBRARY_ROOT=/mnt/media
+QBIT_URL=http://192.168.1.50:8080    # the host's IP (or http://qbittorrent:8080 on a shared compose network)
+LIBRARY_ROOT=/media                  # the path INSIDE the qBittorrent container
+LIBRARY_HOST_PATH=/mnt/media         # the same folder on the host
 ```
 
-**qBittorrent in its own container** (e.g. `linuxserver/qbittorrent` with `/mnt/media` mounted at `/media`):
-```env
-QBIT_URL=http://<host-ip>:8080        # or http://qbittorrent:8080 on a shared compose network
-LIBRARY_ROOT=/media                   # the path inside the qBittorrent container
-LIBRARY_HOST_PATH=/mnt/media          # the same folder on the host, mounted into this app
+With qBittorrent 5.0 or newer you can skip the mount entirely: set `LIBRARY_MOUNT=` (empty) and the app lists folders through qBittorrent's Web API.
+
+### Moving to another machine
+
+Only `.env` changes. Remembered folders are stored relative to `LIBRARY_ROOT`, so they keep working if the folder layout inside it stays the same. Move your data with the backup command above, then restore it on the new machine:
+
+```bash
+docker volume create media-discovery-data
+docker run --rm -v media-discovery-data:/data -v "$PWD":/backup alpine tar xzf /backup/media-discovery-data.tgz -C /data
 ```
 
-**No mount at all** (qBittorrent 5.0+): set `LIBRARY_MOUNT=` (empty) and the app lists folders through qBittorrent's Web API.
+### Linux: keep it on the home network only
+
+Ports published by Docker skip `ufw` and `firewalld`, so `ufw deny 3000` doesn't block the app. On a machine that's also reachable from the internet, either:
+
+- set `HOST_BIND` in `.env` to the machine's home-network IP (e.g. `HOST_BIND=192.168.1.50`) and run `docker compose up -d`. The app then only answers on that address (`127.0.0.1` = this machine only); or
+- drop everything that isn't from your home network in Docker's own chain:
+
+  ```bash
+  sudo iptables -I DOCKER-USER -p tcp --dport 3000 ! -s 192.168.1.0/24 -j DROP
+  ```
+
+  Make it survive reboots with `netfilter-persistent save` (package `iptables-persistent`) or your distro's equivalent.
 
 ### Running without Docker
 
+Requires Node 22.13+.
+
 ```bash
 npm ci && npm run build
-# in .env (or the environment): QBIT_URL=http://localhost:8080, LIBRARY_ROOT=T:/, LIBRARY_MOUNT=T:/
 npm start
 ```
 
-## Networking notes
+In `.env` use `QBIT_URL=http://localhost:8080` and set `LIBRARY_MOUNT` to the same folder as `LIBRARY_ROOT`. Normal firewall rules apply here, e.g. `sudo ufw allow from 192.168.1.0/24 to any port 3000 proto tcp`.
 
-- In Docker, qBittorrent and Jellyfin on the host are reachable at `host.docker.internal`.
-- If qBittorrent's *Host header validation* is on, add `host.docker.internal` to its server domains.
-- The app listens on all network interfaces (`HOST_PORT`, default 3000), so anyone on your network can reach the login page. That's why `APP_PASSWORD` matters.
-- Expose this app to the internet only behind an HTTPS reverse proxy, and set `ORIGIN=https://your.domain`.
+### Download locations in detail
+
+- The folder browser only handles paths *relative* to `LIBRARY_ROOT`, and the server rejects anything outside it. Before sending to qBittorrent it turns the path back into qBittorrent's form, e.g. `T:\Media\TV Series\The Last of Us (2023)`.
+- `QBIT_SAVE_PATH_MOVIES` / `QBIT_SAVE_PATH_TV` pre-select a folder the first time. Without them the app looks for folders named like *Movies* or *TV Series*.
+- Set `QBIT_INCOMPLETE_PATH` (or qBittorrent's *Keep incomplete torrents in*) so Jellyfin doesn't index half-downloaded files.
+- Torrents keep seeding from the library folder, which keeps your FileList ratio healthy.
+
+### Networking notes
+
+- Inside Docker, programs on the host (qBittorrent, Jellyfin) are reachable at `host.docker.internal`.
+- Anyone on your network can reach the login page, which is why `APP_PASSWORD` matters.
+- To expose the app to the internet, put it behind an HTTPS reverse proxy and set `ORIGIN=https://your.domain`.
 
 ## Development
 
