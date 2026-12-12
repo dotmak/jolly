@@ -12,21 +12,29 @@
 		loading = false,
 		hasMore = false,
 		onmore,
-		empty = 'Nothing found.'
+		empty = 'Nothing found.',
+		filter = true
 	}: {
 		items: MediaItem[];
 		loading?: boolean;
 		hasMore?: boolean;
 		onmore?: () => void;
 		empty?: string;
+		/** honour "Only on FileList" (off for Search: you asked for that title, show it with its badge) */
+		filter?: boolean;
 	} = $props();
 
 	const flOn = $derived(app.status?.configured.filelist ?? false);
-	const filtering = $derived(prefs.onlyAvailable && flOn);
+	const filtering = $derived(filter && prefs.onlyAvailable && flOn);
 	const shown = $derived(
 		filtering ? items.filter((i) => i.imdb && availability.get(i.imdb)?.state === 'yes') : items
 	);
 	const hidden = $derived(items.length - shown.length);
+	/** hidden only because they haven't been checked yet (budget pause, still queued, no IMDb id) */
+	const unchecked = $derived(
+		filtering ? items.filter((i) => !i.imdb || (availability.get(i.imdb)?.state ?? 'unknown') === 'unknown').length : 0
+	);
+	const busy = $derived(checking.size > 0);
 
 	// 1) Cached availability for everything loaded – free, no FileList calls.
 	$effect(() => {
@@ -127,10 +135,24 @@
 
 {#if !loading && !shown.length}
 	<div class="empty">
-		{hidden ? `${hidden} title${hidden === 1 ? '' : 's'} hidden by “Only on FileList”.` : empty}
+		{#if !hidden}
+			{empty}
+		{:else if busy}
+			Checking FileList… {hidden} title{hidden === 1 ? '' : 's'} waiting.
+		{:else}
+			{hidden} title{hidden === 1 ? '' : 's'} hidden by “Only on FileList”{unchecked
+				? ` – ${unchecked} not checked yet (automatic checks may be paused for this hour)`
+				: ''}.
+		{/if}
+		{#if hidden}
+			<div><button class="btn sm" onclick={() => (prefs.onlyAvailable = false)}>Show all</button></div>
+		{/if}
 	</div>
 {:else if filtering && hidden > 0}
-	<p class="hint">{hidden} hidden – not on FileList or not checked yet.</p>
+	<p class="hint">
+		{hidden} hidden – {hidden - unchecked} not on FileList{unchecked ? `, ${unchecked} not checked yet` : ''}.
+		<button class="linkbtn" onclick={() => (prefs.onlyAvailable = false)}>Show all</button>
+	</p>
 {/if}
 
 {#if hasMore}
@@ -156,4 +178,6 @@
 	.ph .line { height: 14px; width: 70%; border-radius: 4px; }
 	.more { display: flex; justify-content: center; padding: 32px 0; min-height: 40px; }
 	.hint { text-align: center; color: var(--muted); font-size: 13px; margin: 24px 0 0; }
+	.empty .btn { margin-top: 12px; }
+	.linkbtn { background: none; border: 0; padding: 0; margin-left: 6px; color: var(--accent); cursor: pointer; font: inherit; }
 </style>

@@ -19,7 +19,8 @@
 		{ href: '/search', label: 'Search', icon: 'search' },
 		{ href: '/latest', label: 'FileList new', icon: 'inbox' },
 		{ href: '/following', label: 'Following', icon: 'bolt' },
-		{ href: '/downloads', label: 'Downloads', icon: 'queue' }
+		{ href: '/downloads', label: 'Downloads', icon: 'queue' },
+		{ href: '/settings', label: 'Settings', icon: 'settings' }
 	] as const;
 
 	const scale = $derived(effectiveScale(display.setting));

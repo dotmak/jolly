@@ -1,10 +1,12 @@
 import { browser } from '$app/environment';
-import type { MediaType, SortKey } from '$lib/types';
+import type { DiscoverType, MediaType, SortKey } from '$lib/types';
 
 export interface Prefs {
-	type: MediaType;
-	sort: Record<MediaType, SortKey>;
-	genre: Record<MediaType, number | null>;
+	type: DiscoverType;
+	sort: Record<DiscoverType, SortKey>;
+	genre: Record<DiscoverType, number | null>;
+	/** minimum TMDB rating on Discover; 0 = any */
+	minRating: number;
 	/** null = use the server's DEFAULT_PROVIDERS, [] = all platforms */
 	providers: number[] | null;
 	onlyAvailable: boolean;
@@ -16,8 +18,9 @@ const KEY = 'media-discovery:prefs:v1';
 
 const defaults: Prefs = {
 	type: 'tv',
-	sort: { tv: 'popular', movie: 'popular' },
-	genre: { tv: null, movie: null },
+	sort: { tv: 'popular', movie: 'popular', all: 'popular' },
+	genre: { tv: null, movie: null, all: null },
+	minRating: 0,
 	providers: null,
 	onlyAvailable: false,
 	autoCheck: true,
@@ -28,7 +31,9 @@ function load(): Prefs {
 	if (!browser) return structuredClone(defaults);
 	try {
 		const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}');
-		return { ...structuredClone(defaults), ...saved };
+		const d = structuredClone(defaults);
+		// nested records: keep defaults for keys added since the prefs were saved
+		return { ...d, ...saved, sort: { ...d.sort, ...saved.sort }, genre: { ...d.genre, ...saved.genre } };
 	} catch {
 		return structuredClone(defaults);
 	}

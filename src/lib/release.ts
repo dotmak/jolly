@@ -78,6 +78,7 @@ export function parseRelease(name: string, category = ''): ReleaseInfo {
 	let episodeEnd: number | null = null;
 	let pack = false;
 
+	const anime = /anime/i.test(category) || /^\[[^\]]+\]/.test(name);
 	let m: RegExpMatchArray | null;
 	if ((m = name.match(/\bS(\d{1,2})[ ._-]?E(\d{1,3})(?:[ ._-]?-?[ ._-]?E(\d{1,3}))?/i))) {
 		season = +m[1];
@@ -86,18 +87,32 @@ export function parseRelease(name: string, category = ''): ReleaseInfo {
 	} else if ((m = name.match(/\b(\d{1,2})x(\d{2,3})\b/))) {
 		season = +m[1];
 		episode = +m[2];
+	} else if ((m = name.match(/\bS(\d{1,2}) - (\d{1,4})(?:v\d)?\b/i))) {
+		// anime: "[Group] Title S2 - 05 (1080p)"
+		season = +m[1];
+		episode = +m[2];
+	} else if (anime && (m = name.match(/ - (\d{1,4})(?:v\d)?(?= *[[(]| *$|\.\w{3}$)/))) {
+		// anime, absolute numbering: "[Group] Title - 1105 (1080p)"
+		episode = +m[1];
+	} else if (anime && /[[( ](\d{1,4}) ?[-~] ?(\d{1,4})[\])]?(?: |$)|\bbatch\b/i.test(name)) {
+		// anime batch: "Title (01-12)", "Title [Batch]"
+		pack = true;
 	} else if ((m = name.match(/\bS(\d{1,2})[ ._]?-[ ._]?S?(\d{1,2})\b/i))) {
 		season = +m[1];
 		seasonEnd = +m[2];
 		pack = true;
-	} else if ((m = name.match(/\bS(\d{1,2})\b/i) ?? name.match(/\bSeason[ ._-]?(\d{1,2})\b/i))) {
+	} else if ((m = name.match(/\bS(\d{1,2})(?:v\d)?\b/i) ?? name.match(/\bSeason[ ._-]?(\d{1,2})\b/i))) {
 		season = +m[1];
 		pack = true;
 	} else if (/\b(complete|integral[ae]?)\b/i.test(name)) {
 		pack = true;
 	}
+	if (pack && season === null && (m = name.match(/\b(\d{1,2})(?:st|nd|rd|th) Season\b/i))) season = +m[1];
 
-	const group = name.replace(/\.(mkv|mp4|avi)$/i, '').match(/-([A-Za-z0-9]{2,20})$/)?.[1] ?? null;
+	const group =
+		name.match(/^\[([^\]]{2,30})\]/)?.[1] ??
+		name.replace(/\.(mkv|mp4|avi)$/i, '').match(/-([A-Za-z0-9]{2,20})$/)?.[1] ??
+		null;
 	const ro =
 		/(-RO\b|\bRO\b)/.test(category) ||
 		/\b(ro[ ._-]?sub(bed|s)?|rosubbed|ro[ ._-]?dub(bed)?|romanian)\b/i.test(name);
@@ -149,7 +164,10 @@ export function scoreTorrent(
 
 export function seasonLabel(r: ReleaseInfo): string | null {
 	const pad = (n: number) => String(n).padStart(2, '0');
-	if (r.season === null) return r.pack ? 'Complete' : null;
+	if (r.season === null) {
+		if (r.episode !== null) return `E${pad(r.episode)}${r.episodeEnd ? `-E${pad(r.episodeEnd)}` : ''}`;
+		return r.pack ? 'Complete' : null;
+	}
 	if (r.episode !== null)
 		return `S${pad(r.season)}E${pad(r.episode)}${r.episodeEnd ? `-E${pad(r.episodeEnd)}` : ''}`;
 	if (r.seasonEnd !== null) return `S${pad(r.season)}-S${pad(r.seasonEnd)} pack`;
@@ -234,6 +252,149 @@ export function better(
 	const spanB = (b.release.episodeEnd ?? b.release.episode ?? 0) - (b.release.episode ?? 0);
 	if (spanA !== spanB) return spanA < spanB;
 	return scoreTorrent(a, preferred) > scoreTorrent(b, preferred);
+}
+
+// ---------------------------------------------------------------------------
+// Whole series: every season at one resolution – season packs where they exist,
+// single episodes otherwise (always episodes for seasons still airing).
+// ---------------------------------------------------------------------------
+
+export interface SeriesPart {
+	season: number;
+	/** last season this part covers (multi-season packs) */
+	seasonEnd: number;
+	kind: 'pack' | 'episodes';
+	episodes: number[];
+	/** episodes TMDB lists for the season (0 = unknown) */
+	total: number;
+	airing: boolean;
+}
+
+export interface SeriesPlan {
+	resolution: Resolution;
+	torrents: TorrentInfo[];
+	parts: SeriesPart[];
+	/** seasons with nothing at this resolution */
+	missing: number[];
+	/** airing seasons included in the plan */
+	airing: number[];
+}
+
+export function seriesPlans(
+	torrents: TorrentInfo[],
+	seasons: Season[],
+	airing: number[],
+	preferred: Resolution
+): SeriesPlan[] {
+	const fromTorrents = torrents
+		.map((t) => t.release.season)
+		.filter((s): s is number => s !== null && s > 0 && s < 100);
+	const numbers = [...new Set([...seasons.map((s) => s.number).filter((n) => n > 0), ...fromTorrents])].sort(
+		(a, b) => a - b
+	);
+	if (!numbers.length) return [];
+	const totalOf = (n: number) => seasons.find((s) => s.number === n)?.episodes ?? 0;
+	const isAiring = (n: number) => airing.includes(n);
+	const resolutions = [...new Set(torrents.map((t) => t.release.resolution).filter((r): r is Resolution => !!r))];
+
+	const plans: SeriesPlan[] = [];
+	for (const resolution of resolutions) {
+		const atRes = torrents.filter((t) => t.release.resolution === resolution && t.release.source !== 'CAM');
+		const packs = atRes.filter((t) => {
+			const r = t.release;
+			if (!r.pack) return false;
+			// "Complete" packs without season numbers are only trusted for single-season shows.
+			if (r.season === null) return numbers.length === 1 && !isAiring(numbers[0]);
+			for (let s = r.season; s <= (r.seasonEnd ?? r.season); s++) if (isAiring(s)) return false;
+			return true;
+		});
+		const covered = new Set<number>();
+		const parts: SeriesPart[] = [];
+		const picked: TorrentInfo[] = [];
+		const missing: number[] = [];
+
+		for (const s of numbers) {
+			if (covered.has(s)) continue;
+			// packs covering this season without re-downloading a season already picked
+			const span = (t: TorrentInfo) => {
+				const a = t.release.season ?? s;
+				const b = t.release.season === null ? s : (t.release.seasonEnd ?? a);
+				return [a, b] as const;
+			};
+			let best: TorrentInfo | null = null;
+			let bestSpan = 0;
+			for (const t of packs) {
+				const [a, b] = span(t);
+				if (s < a || s > b) continue;
+				let clash = false;
+				for (let x = a; x <= b; x++) if (covered.has(x)) clash = true;
+				if (clash) continue;
+				const n = b - a + 1;
+				// seeded first, then the pack covering more seasons, then the usual score
+				let wins: boolean;
+				if (!best) wins = true;
+				else if ((t.seeders > 0) !== (best.seeders > 0)) wins = t.seeders > 0;
+				else if (n !== bestSpan) wins = n > bestSpan;
+				else wins = scoreTorrent(t, preferred) > scoreTorrent(best, preferred);
+				if (wins) {
+					best = t;
+					bestSpan = n;
+				}
+			}
+			if (best && best.seeders > 0) {
+				const [a, b] = span(best);
+				for (let x = a; x <= b; x++) covered.add(x);
+				picked.push(best);
+				parts.push({ season: a, seasonEnd: b, kind: 'pack', episodes: [], total: totalOf(a), airing: false });
+				continue;
+			}
+			const g = episodeGroups(atRes, [s], preferred).find((x) => x.resolution === resolution);
+			if (g?.torrents.length) {
+				covered.add(s);
+				picked.push(...g.torrents.filter((t) => !picked.includes(t)));
+				parts.push({ season: s, seasonEnd: s, kind: 'episodes', episodes: g.episodes, total: totalOf(s), airing: isAiring(s) });
+			} else if (best) {
+				// only an unseeded pack – still better than nothing
+				const [a, b] = span(best);
+				for (let x = a; x <= b; x++) covered.add(x);
+				picked.push(best);
+				parts.push({ season: a, seasonEnd: b, kind: 'pack', episodes: [], total: totalOf(a), airing: false });
+			} else missing.push(s);
+		}
+		if (!picked.length) continue;
+		plans.push({
+			resolution,
+			torrents: picked,
+			parts,
+			missing,
+			airing: parts.filter((p) => p.airing).map((p) => p.season)
+		});
+	}
+	return plans.sort((a, b) => RES_RANK[b.resolution] - RES_RANK[a.resolution]);
+}
+
+/** "S01–S03 pack, S04, S05 E01–E06" */
+export function describeParts(parts: SeriesPart[]): string {
+	const s = (n: number) => `S${String(n).padStart(2, '0')}`;
+	const out: string[] = [];
+	let run: [number, number] | null = null; // consecutive complete seasons
+	const flush = () => {
+		if (run) out.push(run[1] > run[0] ? `${s(run[0])}–${s(run[1])}` : s(run[0]));
+		run = null;
+	};
+	for (const p of parts) {
+		const full = p.kind === 'pack' || (p.total > 0 && p.episodes.length >= p.total && !p.airing);
+		if (!full) {
+			flush();
+			out.push(`${s(p.season)} ${episodeRanges(p.episodes)}`);
+		} else if (run && p.season === run[1] + 1) run[1] = p.seasonEnd;
+		else {
+			flush();
+			run = [p.season, p.seasonEnd];
+		}
+	}
+	flush();
+	return out.join(', ');
 }
 
 /** [1,2,3,5,7,8] → "E01–E03, E05, E07–E08" */

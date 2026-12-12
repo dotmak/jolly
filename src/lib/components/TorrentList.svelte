@@ -5,12 +5,15 @@
 	import { ago, bytes } from '$lib/format';
 	import {
 		RES_RANK,
+		describeParts,
 		episodeGroups,
 		episodeRanges,
 		guessMediaType,
 		scoreTorrent,
 		seasonLabel,
-		type EpisodeGroup
+		seriesPlans,
+		type EpisodeGroup,
+		type SeriesPlan
 	} from '$lib/release';
 	import { app } from '$lib/state/app.svelte';
 	import { follow, follows, followsState, loadFollows } from '$lib/state/follows.svelte';
@@ -187,16 +190,27 @@
 	let bulkDone = $state(0);
 
 	async function sendAll(g: EpisodeGroup) {
-		const todo = g.torrents.filter((t) => !isSent(t));
-		if (!todo.length || bulkKey) return;
-		const key = `${g.season}:${g.resolution}`;
+		const r = await sendBatch(`${g.season}:${g.resolution}`, g.torrents, `S${g.season} (${g.resolution})`);
+		if (r && alsoFollow) await followAfter(g.resolution, r.location);
+	}
+
+	/**
+	 * Send every not-yet-sent torrent of a batch. Returns null if nothing went out,
+	 * otherwise the folder picked (pick-location mode) for a follow to reuse.
+	 */
+	async function sendBatch(
+		key: string,
+		list: TorrentInfo[],
+		label: string
+	): Promise<{ location: { path: string; subfolder: string | null } | null } | null> {
+		const todo = list.filter((t) => !isSent(t));
+		if (!todo.length || bulkKey) return null;
 		if (pickLocation) {
 			// One folder choice for the whole batch; the dialog sends them all.
 			lastSent.folder = null;
 			const r = await requestSave({ torrents: todo, mediaType: 'tv', tmdbId });
 			for (const [id, res] of r ?? []) sentNow.set(id, res.hash ?? null);
-			if (r?.size) await followAfter(g, lastSent.folder);
-			return;
+			return r?.size ? { location: lastSent.folder } : null;
 		}
 		bulkKey = key;
 		bulkDone = 0;
@@ -224,12 +238,31 @@
 		bulkKey = null;
 		if (sent || dupes)
 			toast(
-				`Sent ${sent} episode${sent === 1 ? '' : 's'} of S${g.season} (${g.resolution}) to qBittorrent` +
+				`Sent ${sent} torrent${sent === 1 ? '' : 's'} of ${label} to qBittorrent` +
 					(dupes ? ` · ${dupes} already there` : ''),
 				'success'
 			);
 		if (errors.length) toast(`${errors.length} failed – ${errors[0]}`, 'error', 9000);
-		if (sent || dupes) await followAfter(g, null);
+		return sent || dupes ? { location: null } : null;
+	}
+
+	// ---- whole series: every season at one quality ----------------------------------------
+	const realSeasons = $derived(seasons.filter((s) => s.number > 0));
+	const plans = $derived(
+		isTv && tmdbId && realSeasons.length >= 2 ? seriesPlans(torrents, realSeasons, airing, preferred) : []
+	);
+	/** plan waiting for the "also follow?" answer */
+	let askFollow = $state<SeriesPlan | null>(null);
+
+	function downloadSeries(p: SeriesPlan) {
+		if (p.airing.length && canFollow && !following) askFollow = p;
+		else void runSeries(p, false);
+	}
+
+	async function runSeries(p: SeriesPlan, andFollow: boolean) {
+		askFollow = null;
+		const r = await sendBatch(`series:${p.resolution}`, p.torrents, `the series (${p.resolution})`);
+		if (r && andFollow) await followAfter(p.resolution, r.location);
 	}
 
 	// ---- "also follow": keep downloading future episodes in the same quality --------------
@@ -238,15 +271,16 @@
 	const canFollow = $derived(isTv && !!tmdbId && !!app.status?.configured.filelist);
 
 	$effect(() => {
-		if (groups.length && canFollow && !followsState.loaded) untrack(() => loadFollows().catch(() => {}));
+		if ((groups.length || plans.some((p) => p.airing.length)) && canFollow && !followsState.loaded)
+			untrack(() => loadFollows().catch(() => {}));
 	});
 
-	async function followAfter(g: EpisodeGroup, location: { path: string; subfolder: string | null } | null) {
-		if (!alsoFollow || !canFollow || following) return;
+	async function followAfter(resolution: Resolution, location: { path: string; subfolder: string | null } | null) {
+		if (!canFollow || following) return;
 		try {
 			// Start at the airing season: episodes just sent count as done, so nothing is downloaded twice.
-			await follow({ tmdbId: tmdbId!, resolution: g.resolution, from: 'season', location });
-			toast(`Following – new episodes will download automatically in ${g.resolution}`, 'success', 6000);
+			await follow({ tmdbId: tmdbId!, resolution, from: 'season', location });
+			toast(`Following – new episodes will download automatically in ${resolution}`, 'success', 6000);
 		} catch (e) {
 			toast(`Couldn't follow the series: ${e instanceof Error ? e.message : String(e)}`, 'error', 8000);
 		}
@@ -260,6 +294,55 @@
 
 	const RES_ORDER = (Object.keys(RES_RANK) as Resolution[]).sort((a, b) => RES_RANK[b] - RES_RANK[a]);
 </script>
+
+{#if !compact && plans.length}
+	<div class="airing series">
+		<h4 class="ahead">Whole series</h4>
+		{#each plans as p (p.resolution)}
+			{@const left = p.torrents.filter((t) => !isSent(t))}
+			{@const key = `series:${p.resolution}`}
+			{@const size = left.reduce((s, t) => s + t.size, 0)}
+			<div class="agroup" class:pref={p.resolution === preferred}>
+				<div class="ainfo">
+					<span class="tag accent">{p.resolution}</span>
+					<span class="eps">{describeParts(p.parts)}</span>
+					{#if p.airing.length}<span class="tag blue">S{p.airing.join(', S')} airing</span>{/if}
+					{#if p.missing.length}<span class="range" title="Nothing at this quality on FileList">missing S{p.missing.join(', S')}</span>{/if}
+				</div>
+				{#if bulkKey === key}
+					<button class="btn sm" disabled><span class="spinner"></span> Sending {bulkDone + 1}/{left.length + bulkDone}</button>
+				{:else if !left.length}
+					<button class="btn sm success" disabled><Icon name="check" size={14} /> All sent</button>
+				{:else}
+					<button
+						class="btn sm primary"
+						onclick={() => downloadSeries(p)}
+						disabled={!qbitOn || !!bulkKey}
+						title={qbitOn
+							? `${left.length} torrent${left.length === 1 ? '' : 's'}: season packs where available, otherwise the best ${p.resolution} release of each episode`
+							: 'qBittorrent is not configured'}
+					>
+						<Icon name="download" size={14} />
+						{left.length === p.torrents.length ? 'Download series' : `Download ${left.length} more`}
+						<span class="asize">{bytes(size)}</span>
+					</button>
+				{/if}
+			</div>
+			{#if askFollow === p}
+				<div class="ask">
+					<p>
+						S{p.airing.join(', S')} is still airing. Follow the series so new episodes download automatically in {p.resolution}?
+					</p>
+					<div class="ask-btns">
+						<button class="btn sm primary" onclick={() => runSeries(p, true)}>Download &amp; follow</button>
+						<button class="btn sm" onclick={() => runSeries(p, false)}>Download only</button>
+						<button class="btn sm ghost" onclick={() => (askFollow = null)}>Cancel</button>
+					</div>
+				</div>
+			{/if}
+		{/each}
+	</div>
+{/if}
 
 {#if !compact && groups.length}
 	<div class="airing">
@@ -373,6 +456,8 @@
 					{#if r.audio}<span class="tag">{r.audio}</span>{/if}
 					{#if r.streaming}<span class="tag">{r.streaming}</span>{/if}
 					{#if r.ro}<span class="tag teal">RO</span>{/if}
+					{#if t.source === 'nyaa'}<span class="tag">Nyaa</span>{/if}
+					{#if t.trusted}<span class="tag green">Trusted</span>{/if}
 					{#if t.freeleech}<span class="tag green">FREELEECH</span>{/if}
 					{#if t.doubleup}<span class="tag blue">2× UP</span>{/if}
 					{#if t.internal}<span class="tag accent">INTERNAL</span>{/if}
@@ -448,6 +533,16 @@
 	.ainfo { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; font-size: 12.5px; }
 	.eps { color: var(--text); font-weight: 500; margin-left: 4px; }
 	.range { color: var(--muted); font-family: var(--mono); font-size: 11.5px; }
+	.ahead { margin: 0 0 2px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+	.ask {
+		padding: 10px 12px;
+		border-radius: var(--radius-sm);
+		background: var(--accent-soft);
+		border: 1px solid rgba(139, 123, 255, 0.45);
+		font-size: 13px;
+	}
+	.ask p { margin: 0 0 8px; color: var(--text); }
+	.ask-btns { display: flex; flex-wrap: wrap; gap: 6px; }
 	.afollow { display: flex; align-items: center; gap: 8px; margin: 4px 0 0; font-size: 12.5px; color: var(--text-2); cursor: pointer; }
 	.afollow input { accent-color: var(--accent); margin: 0; }
 	.afollow.on { color: var(--green); cursor: default; }

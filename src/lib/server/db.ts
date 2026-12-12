@@ -67,6 +67,13 @@ CREATE TABLE IF NOT EXISTS follows (
 	searched_at INTEGER,
 	last_error TEXT
 );
+-- "All" on Discover: every title seen on FileList, matched to TMDB once (no FileList calls)
+CREATE TABLE IF NOT EXISTS catalog (
+	imdb TEXT PRIMARY KEY,
+	data TEXT,
+	first_seen INTEGER NOT NULL,
+	resolved_at INTEGER NOT NULL
+);
 CREATE INDEX IF NOT EXISTS downloads_tmdb ON downloads(tmdb_id);
 CREATE INDEX IF NOT EXISTS downloads_imdb ON downloads(imdb);
 `;

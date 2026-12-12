@@ -6,11 +6,12 @@
 	import Switch from '$lib/components/Switch.svelte';
 	import { app } from '$lib/state/app.svelte';
 	import { prefs } from '$lib/state/prefs.svelte';
-	import type { Genre, MediaItem, MediaType, Paged, Provider, SortKey } from '$lib/types';
+	import type { DiscoverType, Genre, MediaItem, Paged, Provider, SortKey } from '$lib/types';
 
-	const SORTS: Record<MediaType, { key: SortKey; label: string }[]> = {
+	const ALL_LABEL = 'All on FileList';
+	const SORTS: Record<DiscoverType, { key: SortKey; label: string }[]> = {
 		tv: [
-			{ key: 'all', label: 'All' },
+			{ key: 'all', label: ALL_LABEL },
 			{ key: 'popular', label: 'Popular' },
 			{ key: 'airing', label: 'New episodes' },
 			{ key: 'new', label: 'New series' },
@@ -18,28 +19,40 @@
 			{ key: 'trending', label: 'Trending' }
 		],
 		movie: [
-			{ key: 'all', label: 'All' },
+			{ key: 'all', label: ALL_LABEL },
 			{ key: 'popular', label: 'Popular' },
 			{ key: 'new', label: 'New releases' },
 			{ key: 'top', label: 'Top rated' },
 			{ key: 'trending', label: 'Trending' }
+		],
+		all: [
+			{ key: 'all', label: ALL_LABEL },
+			{ key: 'popular', label: 'Popular' },
+			{ key: 'new', label: 'New' },
+			{ key: 'top', label: 'Top rated' },
+			{ key: 'trending', label: 'Trending' }
 		]
 	};
+	const RATINGS = [0, 6, 7, 8];
+	const NOUN: Record<DiscoverType, string> = { tv: 'series', movie: 'movies', all: 'titles' };
 
 	let providers = $state<Provider[]>([]);
 	let defaults = $state<number[]>([]);
 	let ready = $state(false);
-	let genres = $state<Record<MediaType, Genre[]>>({ tv: [], movie: [] });
+	let genres = $state<Record<DiscoverType, Genre[]>>({ tv: [], movie: [], all: [] });
 
 	let items = $state<MediaItem[]>([]);
 	let pageNo = $state(0);
 	let totalPages = $state(1);
 	let totalResults = $state<number | null>(null);
+	/** "All on FileList": titles still being matched to TMDB in the background */
+	let pending = $state(0);
 	let loading = $state(false);
 	let error = $state<string | null>(null);
 
 	const selected = $derived(prefs.providers ?? defaults);
-	const sort = $derived(prefs.sort[prefs.type]);
+	// "New episodes" only exists for series
+	const sort = $derived(SORTS[prefs.type].some((s) => s.key === prefs.sort[prefs.type]) ? prefs.sort[prefs.type] : 'popular');
 	const genre = $derived(prefs.genre[prefs.type]);
 	const trending = $derived(sort === 'trending');
 	const flOn = $derived(app.status?.configured.filelist ?? false);
@@ -83,10 +96,12 @@
 			const q = new URLSearchParams({ type: prefs.type, sort, page: String(pageNo + 1) });
 			if (!trending && selected.length) q.set('providers', selected.join(','));
 			if (!trending && genre) q.set('genre', String(genre));
-			const r = await api<Paged<MediaItem>>(`/api/tmdb/discover?${q}`);
+			if (prefs.minRating) q.set('minRating', String(prefs.minRating));
+			const r = await api<Paged<MediaItem> & { pending?: number }>(`/api/tmdb/discover?${q}`);
 			if (my !== req) return;
-			const seen = new Set(items.map((i) => i.id));
-			items.push(...r.results.filter((i) => !seen.has(i.id)));
+			const seen = new Set(items.map((i) => i.type + i.id));
+			items.push(...r.results.filter((i) => !seen.has(i.type + i.id)));
+			pending = r.pending ?? 0;
 			pageNo = r.page;
 			totalPages = r.totalPages;
 			totalResults = r.totalResults ?? null;
@@ -99,11 +114,11 @@
 
 	$effect(() => {
 		if (!ready) return;
-		void [prefs.type, sort, genre, selected.join(',')];
+		void [prefs.type, sort, genre, prefs.minRating, selected.join(',')];
 		untrack(() => load(true));
 	});
 
-	function setType(t: MediaType) {
+	function setType(t: DiscoverType) {
 		prefs.type = t;
 	}
 	function setSort(s: SortKey) {
@@ -118,9 +133,9 @@
 			{#if trending}
 				Trending this week across all platforms
 			{:else if sort === 'all'}
-				{totalResults !== null ? `${totalResults.toLocaleString()} ${prefs.type === 'tv' ? 'series' : 'movies'}` : 'Everything'}
-				on {providerNames.length ? `${providerNames.slice(0, 4).join(', ')}${providerNames.length > 4 ? ` +${providerNames.length - 4}` : ''}` : 'all platforms'}
-				· A–Z · {app.status?.region ?? ''}
+				{totalResults !== null ? totalResults.toLocaleString() : ''} {NOUN[prefs.type]} seen on FileList
+				{#if providerNames.length}· on {providerNames.slice(0, 4).join(', ')}{providerNames.length > 4 ? ` +${providerNames.length - 4}` : ''}{/if}
+				· most popular first
 			{:else if providerNames.length}
 				{SORTS[prefs.type].find((s) => s.key === sort)?.label} on {providerNames.slice(0, 4).join(', ')}{providerNames.length > 4 ? ` +${providerNames.length - 4}` : ''} · {app.status?.region ?? ''}
 			{:else}
@@ -149,6 +164,7 @@
 		<div class="seg">
 			<button class:active={prefs.type === 'tv'} onclick={() => setType('tv')}>Series</button>
 			<button class:active={prefs.type === 'movie'} onclick={() => setType('movie')}>Movies</button>
+			<button class:active={prefs.type === 'all'} onclick={() => setType('all')}>All</button>
 		</div>
 		<div class="sorts">
 			{#each SORTS[prefs.type] as s (s.key)}
@@ -168,6 +184,15 @@
 			{/each}
 		</select>
 	</div>
+	<div class="row">
+		<div class="sorts" role="group" aria-label="Minimum rating">
+			{#each RATINGS as r (r)}
+				<button class="chip sm" class:active={prefs.minRating === r} onclick={() => (prefs.minRating = r)}>
+					{r ? `★ ${r}+` : 'Any rating'}
+				</button>
+			{/each}
+		</div>
+	</div>
 	{#if providers.length}
 		<ProviderPicker {providers} featured={defaults} {selected} disabled={trending} onchange={(ids) => (prefs.providers = ids)} />
 	{/if}
@@ -175,6 +200,12 @@
 
 {#if error}
 	<div class="error-box">{error}</div>
+{/if}
+{#if sort === 'all' && !loading}
+	<p class="hint">
+		Built from FileList uploads the app has already seen (the background poll + your searches), so it costs no FileList API calls and grows over time.
+		{#if pending}<b>{pending.toLocaleString()} more being added</b> – reload in a minute.{/if}
+	</p>
 {/if}
 
 <MediaGrid
@@ -199,4 +230,5 @@
 	.sorts { display: flex; flex-wrap: wrap; gap: 6px; }
 	.spacer { flex: 1; }
 	.error-box { margin-bottom: 20px; }
+	.hint { margin: -10px 0 20px; color: var(--muted); font-size: 12.5px; }
 </style>

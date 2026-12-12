@@ -1,4 +1,5 @@
 export type MediaType = 'movie' | 'tv';
+export type DiscoverType = MediaType | 'all';
 export type SortKey = 'all' | 'popular' | 'airing' | 'new' | 'top' | 'trending';
 export type Resolution = '2160p' | '1080p' | '720p' | 'SD';
 
@@ -14,6 +15,8 @@ export interface MediaItem {
 	votes: number;
 	imdb: string | null;
 	inLibrary?: boolean;
+	/** TMDB popularity (used to merge series + movies) */
+	popularity?: number;
 }
 
 export interface Paged<T> {
@@ -59,6 +62,8 @@ export interface TitleDetails extends MediaItem {
 	networks: string[];
 	lastEpisode: EpisodeRef | null;
 	nextEpisode: EpisodeRef | null;
+	/** ISO 639-1, e.g. 'ja' */
+	originalLanguage: string | null;
 }
 
 export interface ReleaseInfo {
@@ -94,6 +99,10 @@ export interface TorrentInfo {
 	description: string;
 	release: ReleaseInfo;
 	added: { hash: string | null; addedAt: number } | null;
+	/** where the torrent comes from (default FileList) */
+	source?: 'filelist' | 'nyaa';
+	/** nyaa.si "trusted" uploader */
+	trusted?: boolean;
 }
 
 export interface Availability {
@@ -229,4 +238,17 @@ export interface FollowRequest {
 	/** 'next' = only episodes that air from now on; 'season' = also the current season's episodes already out */
 	from: 'next' | 'season';
 	location?: { path: string; subfolder: string | null } | null;
+}
+
+/** Settings changed in the app (stored in the database), as opposed to .env configuration. */
+export interface AppSettings {
+	nyaa: {
+		enabled: boolean;
+		/** nyaa.si category: 1_2 English-translated anime, 1_4 raw, 1_3 non-English, 1_0 all anime */
+		category: '1_2' | '1_3' | '1_4' | '1_0';
+		/** 0 = no filter, 1 = no remakes, 2 = trusted only */
+		filter: 0 | 1 | 2;
+		/** search automatically when opening a Japanese animated title */
+		autoSearch: boolean;
+	};
 }

@@ -1,4 +1,5 @@
 import type {
+	DiscoverType,
 	Genre,
 	MediaItem,
 	MediaType,
@@ -91,6 +92,7 @@ function mapItem(r: Raw, forcedType?: MediaType): MediaItem | null {
 		backdrop: img(r.backdrop_path, 'w1280'),
 		rating: Math.round((r.vote_average ?? 0) * 10) / 10,
 		votes: r.vote_count ?? 0,
+		popularity: r.popularity ?? undefined,
 		imdb: null
 	};
 }
@@ -148,23 +150,61 @@ export async function providers(): Promise<{ providers: Provider[]; defaults: nu
 	return { providers: sorted, defaults };
 }
 
-export async function genres(type: MediaType): Promise<Genre[]> {
-	const r = await get<{ genres?: Genre[] }>(`/genre/${type}/list`, {}, 30 * DAY);
-	return r.genres ?? [];
+export async function genres(type: DiscoverType): Promise<Genre[]> {
+	const list = async (t: MediaType) =>
+		(await get<{ genres?: Genre[] }>(`/genre/${t}/list`, {}, 30 * DAY)).genres ?? [];
+	if (type !== 'all') return list(type);
+	// Series + movies: only genres both use (Drama, Comedy, Crime, Animation, …).
+	const [tv, movie] = await Promise.all([list('tv'), list('movie')]);
+	const ids = new Set(movie.map((g) => g.id));
+	return tv.filter((g) => ids.has(g.id));
 }
 
+/** Smallest vote count for a rating filter to mean something. */
+const MIN_VOTES = 50;
+
 export async function discover(opts: {
-	type: MediaType;
-	sort: SortKey;
+	type: DiscoverType;
+	sort: Exclude<SortKey, 'all'>;
 	providers: number[];
 	page: number;
 	genre?: number;
+	minRating?: number;
+}): Promise<Paged<MediaItem>> {
+	if (opts.type !== 'all') return discoverOne({ ...opts, type: opts.type });
+	// Series + movies: one page of each, merged.
+	const sort = opts.sort === 'airing' ? 'popular' : opts.sort;
+	if (sort === 'trending') return discoverOne({ ...opts, sort, type: 'all' });
+	const [tv, movie] = await Promise.all([
+		discoverOne({ ...opts, sort, type: 'tv' }),
+		discoverOne({ ...opts, sort, type: 'movie' })
+	]);
+	const results = [...tv.results, ...movie.results];
+	const pop = (i: MediaItem) => i.popularity ?? 0;
+	if (sort === 'top') results.sort((a, b) => b.rating - a.rating);
+	else results.sort((a, b) => pop(b) - pop(a));
+	return {
+		page: opts.page,
+		totalPages: Math.max(tv.totalPages, movie.totalPages),
+		totalResults: (tv.totalResults ?? 0) + (movie.totalResults ?? 0) || undefined,
+		results
+	};
+}
+
+async function discoverOne(opts: {
+	type: MediaType | 'all';
+	sort: Exclude<SortKey, 'all'>;
+	providers: number[];
+	page: number;
+	genre?: number;
+	minRating?: number;
 }): Promise<Paged<MediaItem>> {
 	const { type, sort, page } = opts;
 	const region = cfg().tmdb.region;
+	const minRating = opts.minRating && opts.minRating > 0 ? opts.minRating : 0;
 	let data: Raw;
 
-	if (sort === 'trending') {
+	if (sort === 'trending' || type === 'all') {
 		data = await get(`/trending/${type}/week`, { page }, 3 * HOUR);
 	} else {
 		const p: Params = {
@@ -178,14 +218,15 @@ export async function discover(opts: {
 			p.with_watch_providers = opts.providers.join('|');
 			p.with_watch_monetization_types = 'flatrate';
 		}
-		// News and talk shows are noise for a download list ("All" keeps everything).
-		if (type === 'tv' && sort !== 'all') p.without_genres = '10763,10767';
+		if (minRating) {
+			p['vote_average.gte'] = minRating;
+			p['vote_count.gte'] = MIN_VOTES;
+		}
+		// News and talk shows are noise for a download list.
+		if (type === 'tv') p.without_genres = '10763,10767';
 
 		const today = isoDate(0);
-		if (sort === 'all') {
-			// The whole catalogue of the selected platforms, A–Z, no other criteria.
-			p.sort_by = type === 'tv' ? 'name.asc' : 'title.asc';
-		} else if (sort === 'top') {
+		if (sort === 'top') {
 			p.sort_by = 'vote_average.desc';
 			p['vote_count.gte'] = type === 'movie' ? 500 : 200;
 		} else if (sort === 'new') {
@@ -203,9 +244,14 @@ export async function discover(opts: {
 		data = await get(`/discover/${type}`, p, 3 * HOUR);
 	}
 
-	const items = dedupe(
-		(data.results ?? []).map((r: Raw) => mapItem(r, type)).filter(Boolean) as MediaItem[]
+	let items = dedupe(
+		(data.results ?? [])
+			.map((r: Raw) => mapItem(r, type === 'all' ? undefined : type))
+			.filter(Boolean) as MediaItem[]
 	);
+	// Trending can't filter server-side, so apply the rating filter here.
+	if (minRating && (sort === 'trending' || type === 'all'))
+		items = items.filter((i) => i.rating >= minRating && i.votes >= MIN_VOTES);
 	await attachImdb(items);
 	return {
 		page: data.page ?? page,
@@ -265,7 +311,8 @@ export async function details(type: MediaType, id: number): Promise<TitleDetails
 		})),
 		networks: type === 'tv' ? (r.networks ?? []).map((n: Raw) => n.name) : [],
 		lastEpisode: type === 'tv' ? ep(r.last_episode_to_air) : null,
-		nextEpisode: type === 'tv' ? ep(r.next_episode_to_air) : null
+		nextEpisode: type === 'tv' ? ep(r.next_episode_to_air) : null,
+		originalLanguage: r.original_language ?? null
 	};
 }
 
@@ -293,4 +340,38 @@ export async function findByImdb(imdb: string): Promise<MediaItem | null> {
 		};
 	}
 	return null;
+}
+
+/** Like findByImdb, plus the genre ids and popularity the /find result carries (same cached call). */
+export async function findRichByImdb(
+	imdb: string
+): Promise<{ item: MediaItem; genres: number[] } | null> {
+	const r = await get(`/find/${imdb}`, { external_source: 'imdb_id' }, 30 * DAY);
+	const raw = r.movie_results?.[0] ?? r.tv_results?.[0];
+	if (raw) {
+		const item = mapItem(raw, r.movie_results?.[0] ? 'movie' : 'tv');
+		return item ? { item: { ...item, imdb }, genres: raw.genre_ids ?? [] } : null;
+	}
+	const item = await findByImdb(imdb); // episode → show
+	if (!item) return null;
+	const d = await get(`/${item.type}/${item.id}`, {}, 7 * DAY).catch(() => null);
+	return {
+		item: { ...item, popularity: d?.popularity ?? undefined },
+		genres: (d?.genres ?? []).map((g: Raw) => g.id)
+	};
+}
+
+/** Streaming (flatrate) provider ids for a title in the configured region. */
+export async function watchProviderIds(type: MediaType, id: number): Promise<number[]> {
+	const r = await get(`/${type}/${id}/watch/providers`, {}, 7 * DAY);
+	return (r.results?.[cfg().tmdb.region]?.flatrate ?? []).map((p: Raw) => p.provider_id);
+}
+
+/** Best name to search anime trackers with: the romaji title if TMDB has one, else the English title. */
+export async function searchName(type: MediaType, id: number): Promise<string> {
+	const d = await details(type, id);
+	const alt = await get(`/${type}/${id}/alternative_titles`, {}, 30 * DAY).catch(() => null);
+	const list: Raw[] = alt?.results ?? alt?.titles ?? [];
+	const romaji = list.find((t) => /romaji/i.test(t.type ?? '') && t.title)?.title;
+	return (romaji ?? d.title).replace(/[:!?]/g, ' ').replace(/\s+/g, ' ').trim();
 }

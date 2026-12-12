@@ -1,6 +1,7 @@
 import { cfg, configured } from './config';
 import { cleanup, db } from './db';
 import { latest, rateStatus } from './filelist';
+import * as catalog from './catalog';
 import * as follows from './follows';
 import { errMsg } from './http';
 import * as jellyfin from './jellyfin';
@@ -28,11 +29,13 @@ export function startJobs(): void {
 		const poll = async () => {
 			for (const kind of ['tv', 'movie'] as const) {
 				const st = rateStatus();
-				if (st.blockedUntil || st.remaining <= st.reserve) return;
+				if (st.blockedUntil || st.remaining <= st.reserve) break;
 				await latest(kind, { maxAgeMs: pollMs - 60_000 }).catch((e) =>
 					console.warn(`[jobs] FileList latest (${kind}) failed: ${errMsg(e)}`)
 				);
 			}
+			// Match newly seen FileList titles to TMDB for "All" (TMDB only, no FileList calls).
+			if (on.tmdb) await catalog.grow(200).catch((e) => console.warn(`[jobs] catalog: ${errMsg(e)}`));
 		};
 		setTimeout(poll, 15_000).unref();
 		setInterval(poll, pollMs).unref();

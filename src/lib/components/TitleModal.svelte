@@ -11,6 +11,7 @@
 	import { toast } from '$lib/state/toast.svelte';
 	import type { SearchResponse, TitleDetails } from '$lib/types';
 	import FollowPanel from './FollowPanel.svelte';
+	import NyaaSection from './NyaaSection.svelte';
 	import Icon from './Icon.svelte';
 	import TorrentList from './TorrentList.svelte';
 
@@ -108,6 +109,25 @@
 			toast(e instanceof Error ? e.message : String(e), 'error');
 		} finally {
 			seasonLoading = null;
+		}
+	}
+
+	let nameLoading = $state(false);
+	async function searchByName() {
+		const d = details;
+		if (!d || !result) return;
+		nameLoading = true;
+		try {
+			const q = new URLSearchParams({ q: d.title, kind: d.type });
+			const r = await api<SearchResponse>(`/api/filelist/search?${q}`);
+			updateRate(r.rate);
+			if (details !== d || !result) return;
+			result.torrents = r.torrents;
+			if (!r.torrents.length) toast(`Nothing on FileList named “${d.title}” either`, 'info');
+		} catch (e) {
+			toast(e instanceof Error ? e.message : String(e), 'error');
+		} finally {
+			nameLoading = false;
 		}
 	}
 
@@ -216,8 +236,20 @@
 								onseason={d.imdb ? deepSeason : undefined}
 								{seasonLoading}
 							/>
+							{#if d.imdb && !result.torrents.length}
+								<p class="muted small byname">
+									Some uploads aren't tagged with an IMDb id.
+									<button class="btn sm" onclick={searchByName} disabled={nameLoading}>
+										{#if nameLoading}<span class="spinner"></span>{/if}
+										Search FileList for “{d.title}” by name
+									</button>
+									<span>(uses 1 API call; may include other titles)</span>
+								</p>
+							{/if}
 						{/if}
 					</section>
+
+					<NyaaSection {d} />
 				</div>
 			{/if}
 		</div>
@@ -327,6 +359,7 @@
 	.count { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); }
 	.spacer { flex: 1; }
 	.small { font-size: 12.5px; }
+	.byname { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 0; }
 	.searching { display: flex; gap: 10px; align-items: center; color: var(--text-2); padding: 18px 0; }
 	.notice { padding: 14px; background: var(--bg-elev); border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); color: var(--text-2); }
 	.skeleton.line { height: 16px; border-radius: 4px; margin: 10px 0; width: 80%; }

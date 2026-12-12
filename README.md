@@ -8,7 +8,8 @@ TMDB (popular per platform) ─► IMDb id ─► FileList search ─► pick fo
 
 ## Features
 
-- **Discover**: all titles (A–Z) / popular / new episodes / new releases / top rated / trending. You can filter by streaming platform (in your country), genre, and series or movies. The main platforms are chips; every other platform is in a searchable **More** menu.
+- **Discover**: popular / new episodes / new releases / top rated / trending, for series, movies or both (**All**). You can filter by streaming platform (in your country), genre and minimum rating. The main platforms are chips; every other platform is in a searchable **More** menu.
+- **All on FileList**: every title the app has already seen on FileList (from the background poll and your searches), matched to TMDB and filtered like the rest. It costs no FileList API calls and grows over time.
 - **FileList availability badges** on every poster: best quality, number of torrents, and whether freeleech is available. There's also an "Only on FileList" filter.
 - **Title view**: details, latest and next episode, and every FileList torrent with parsed release info (resolution, source, codec, HDR, audio, platform, season/episode, RO subs, freeleech, internal). Torrents can be filtered by quality and season, and a ★ marks the recommended pick.
 - **"Download to…" folder picker**: browse your media drive (e.g. `T:\`) and pick the folder for each download.
@@ -19,6 +20,8 @@ TMDB (popular per platform) ─► IMDb id ─► FileList search ─► pick fo
 - **Airing seasons**: for a season that is still airing, episodes are grouped by quality (2160p / 1080p / 720p …) with one **Download all** button per quality. It picks the best release of each episode and skips episodes already sent.
 - **Following (auto-download)**: follow a series in one quality and every new episode is sent to qBittorrent automatically, once. "Once" also counts episodes you downloaded by hand, in any quality, and season packs. You can also follow straight from **Download all**. Manage the queue on the *Following* page: change quality, pause, remove, check now.
 - **FileList new**: the latest 100 uploads, grouped by title with posters.
+- **nyaa.si (optional, for anime)**: turn it on in **Settings**. Titles then get an *On nyaa.si* section, searched automatically for Japanese animation and by button otherwise, using the romaji title. Downloads go to qBittorrent the same way. Anime release names (`[Group] Title - 05 (1080p)`) are parsed for episode, quality and group. Auto-download (Following) uses FileList only.
+- **Settings page**: torrent sources (FileList status and budget, nyaa.si category and filter), the status of each connection, and this device's display size.
 - **Downloads**: live qBittorrent view with pause/resume.
 - **Jellyfin (optional)**: an "In library" badge, plus a library scan when a download finishes.
 - **TVs and other devices**: open it from any device on your network. TVs get a smaller UI automatically, and the **− 100% +** control in the header sets the size per device.

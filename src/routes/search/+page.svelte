@@ -106,6 +106,7 @@
 	<MediaGrid
 		items={search.items}
 		{loading}
+		filter={false}
 		hasMore={search.page < search.totalPages}
 		onmore={() => run(search.ran, true)}
 		empty={search.ran ? `No results for “${search.ran}”.` : ''}

@@ -548,10 +548,13 @@ export async function availabilityLive(imdb: string): Promise<Availability> {
 export async function fetchTorrentFile(
   t: StoredTorrent,
 ): Promise<Uint8Array<ArrayBuffer>> {
-  const c = credentials();
-  const link =
-    t.downloadLink ??
-    `${c.baseUrl}/download.php?id=${t.id}&passkey=${encodeURIComponent(c.passkey)}`;
+  // Other sources (nyaa.si) store a public download link; only FileList needs the passkey.
+  const site = t.source === 'nyaa' ? 'nyaa.si' : 'FileList';
+  let link = t.downloadLink;
+  if (!link) {
+    const c = credentials();
+    link = `${c.baseUrl}/download.php?id=${t.id}&passkey=${encodeURIComponent(c.passkey)}`;
+  }
   let res: Response;
   try {
     res = await fetch(link, {
@@ -560,20 +563,22 @@ export async function fetchTorrentFile(
     });
   } catch (e) {
     throw new HttpError(
-      `Could not download the .torrent from FileList: ${errMsg(e)}`,
+      `Could not download the .torrent from ${site}: ${errMsg(e)}`,
       502,
     );
   }
   if (!res.ok)
     throw new HttpError(
-      `FileList refused the .torrent download (${res.status})`,
+      `${site} refused the .torrent download (${res.status})`,
       502,
     );
   const buf = new Uint8Array(await res.arrayBuffer());
   // Bencoded torrents always start with "d" (a dictionary).
   if (buf[0] !== 0x64) {
     throw new HttpError(
-      'FileList did not return a valid .torrent file – check your passkey',
+      site === 'FileList'
+        ? 'FileList did not return a valid .torrent file – check your passkey'
+        : `${site} did not return a valid .torrent file`,
       502,
     );
   }
