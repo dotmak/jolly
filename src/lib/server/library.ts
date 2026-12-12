@@ -51,7 +51,7 @@ export function toQbitPath(segments: string[]): string {
 }
 
 /** Absolute qBittorrent path → relative path, or null if it's outside the root. */
-function fromQbitPath(p: string): string | null {
+export function fromQbitPath(p: string): string | null {
 	const root = cfg().library.root;
 	const norm = (s: string) => s.replace(/[\\/]+/g, '/').replace(/\/+$/, '');
 	const ci = isWindowsPath(root);
@@ -89,6 +89,30 @@ async function listFs(segments: string[]): Promise<string[]> {
 		throw new HttpError('Folder is not readable', 403);
 	}
 }
+
+/**
+ * Local (readable) path for relative segments, only in mount mode, and only if it exists and
+ * stays inside the root after resolving links. null otherwise.
+ */
+export async function localPath(segments: string[]): Promise<string | null> {
+	if (libraryMode() !== 'fs') return null;
+	try {
+		const realRoot = await realpath(path.resolve(cfg().library.mount));
+		const real = await realpath(path.resolve(realRoot, ...segments));
+		const rel = path.relative(realRoot, real);
+		if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return null;
+		return real;
+	} catch {
+		return null;
+	}
+}
+
+/** The folders that hold series: last used, QBIT_SAVE_PATH_TV, or one named like "TV Series". */
+export async function tvBaseFolder(): Promise<string> {
+	return defaultLocation('tv');
+}
+
+export { matchesTitle, normTitle };
 
 export async function listFolders(segments: string[]): Promise<string[]> {
 	const mode = libraryMode();

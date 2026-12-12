@@ -368,6 +368,13 @@ export async function watchProviderIds(type: MediaType, id: number): Promise<num
 }
 
 /** Best name to search anime trackers with: the romaji title if TMDB has one, else the English title. */
+/** Other names of a title in Latin script (romaji, other countries' titles), cached 30 days. */
+export async function altTitles(type: MediaType, id: number): Promise<string[]> {
+	const alt = await get(`/${type}/${id}/alternative_titles`, {}, 30 * DAY).catch(() => null);
+	const list: Raw[] = alt?.results ?? alt?.titles ?? [];
+	return [...new Set(list.map((t) => String(t.title ?? '')).filter((t) => t && /^[\p{Script=Latin}\p{N}\p{P}\p{Zs}]+$/u.test(t)))];
+}
+
 export async function searchName(type: MediaType, id: number): Promise<string> {
 	const d = await details(type, id);
 	const alt = await get(`/${type}/${id}/alternative_titles`, {}, 30 * DAY).catch(() => null);

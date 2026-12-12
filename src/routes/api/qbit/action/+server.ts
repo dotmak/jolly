@@ -1,4 +1,5 @@
 import { db } from '$lib/server/db';
+import { forgetDisk } from '$lib/server/disk';
 import { HttpError, route } from '$lib/server/http';
 import * as qbit from '$lib/server/qbit';
 
@@ -22,6 +23,7 @@ export const POST = route(async ({ request }) => {
 			// row stays, so Following won't download the same episodes again.
 			const mark = db().prepare('UPDATE downloads SET files_deleted_at = ? WHERE lower(hash) = ?');
 			for (const h of hashes) mark.run(Date.now(), h.toLowerCase());
+			forgetDisk(); // re-read the library folder next time
 		}
 	} else {
 		await qbit.control(action, hashes);

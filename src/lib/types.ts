@@ -190,8 +190,10 @@ export interface OwnedSeason {
 	aired: number;
 	/** a season pack was sent, or every aired episode */
 	full: boolean;
-	/** single episodes sent */
+	/** single episodes present: sent by Jolly or found as files on disk */
 	episodes: number[];
+	/** of those, the ones found as files in the library folder (incl. downloads from before Jolly) */
+	onDisk: number[];
 	/** lowest download progress (0–1) among its torrents still in qBittorrent; null = none left there */
 	progress: number | null;
 }

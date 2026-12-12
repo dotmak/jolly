@@ -5,6 +5,7 @@ import { db } from './db';
 import { sendToQbit } from './downloads';
 import * as fl from './filelist';
 import { HttpError, errMsg } from './http';
+import { diskEpisodes } from './disk';
 import * as tmdb from './tmdb';
 
 /**
@@ -99,6 +100,14 @@ function covered(r: Row): Covered {
 }
 
 const isCovered = (c: Covered, ep: Ep) => c.seasons.has(ep.season) || c.episodes.has(key(ep.season, ep.episode));
+const inLibrary = (lib: Map<number, Set<number>> | null, ep: Ep) => !!lib?.get(ep.season)?.has(ep.episode);
+const seriesRef = (r: Row, d: TitleDetails) => ({
+	id: r.tmdb_id,
+	title: d.title,
+	year: d.year,
+	imdb: r.imdb,
+	seasonCount: d.seasons.filter((s) => s.number > 0).length
+});
 
 /** FileList torrents we already know for this series at the wanted quality, single/multi-episode only. */
 function knownTorrents(imdb: string, resolution: Resolution): fl.StoredTorrent[] {
@@ -170,9 +179,11 @@ export async function checkFollow(tmdbId: number, opts: { allowSearch?: boolean 
 	try {
 		const d = await tmdb.details('tv', r.tmdb_id);
 		if (d.imdb && d.imdb !== r.imdb) setFields(r.tmdb_id, { imdb: (r.imdb = d.imdb) });
+		// Episode files already on disk (e.g. downloaded before Jolly) are never fetched again.
+		const lib = await diskEpisodes(seriesRef(r, d));
 		const pending = () => {
 			const c = covered(r);
-			return airedSince(r, d).filter((ep) => !isCovered(c, ep));
+			return airedSince(r, d).filter((ep) => !isCovered(c, ep) && !inLibrary(lib, ep));
 		};
 
 		sent += await grab(r, pending());
@@ -217,6 +228,7 @@ export function checkAll(opts: { allowSearch?: boolean } = {}): Promise<number> 
 export async function info(r: Row): Promise<FollowInfo> {
 	const d = await tmdb.details('tv', r.tmdb_id).catch(() => null);
 	const c = covered(r);
+	const lib = d ? await diskEpisodes(seriesRef(r, d)).catch(() => null) : null;
 	const from = { season: r.from_season, episode: r.from_episode };
 	const sent = [...c.episodes.entries()]
 		.map(([k, v]) => {
@@ -243,7 +255,7 @@ export async function info(r: Row): Promise<FollowInfo> {
 		lastEpisode: d?.lastEpisode ?? null,
 		nextEpisode: d?.nextEpisode ?? null,
 		sent,
-		missing: d ? airedSince(r, d).filter((ep) => !isCovered(c, ep)) : []
+		missing: d ? airedSince(r, d).filter((ep) => !isCovered(c, ep) && !inLibrary(lib, ep)) : []
 	};
 }
 

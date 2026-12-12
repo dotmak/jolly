@@ -16,7 +16,10 @@
 		const label = `S${n}`;
 		if (!s) return { cls: 'none', text: label, title: `Season ${n}: not downloaded` };
 		const downloading = s.progress !== null && s.progress < 1;
-		const eps = s.episodes.length ? `Episodes: ${episodeRanges(s.episodes)}` : 'Season pack';
+		const fromLib = s.onDisk.length
+			? `\nFiles on disk: ${s.onDisk.length === s.episodes.length ? 'all of them' : episodeRanges(s.onDisk)}`
+			: '';
+		const eps = (s.episodes.length ? `Episodes: ${episodeRanges(s.episodes)}` : 'Season pack') + fromLib;
 		if (s.full && !downloading) {
 			// still airing: every aired episode is here, more are coming
 			const airing = !s.episodes.length ? false : s.total > s.aired;
@@ -48,7 +51,7 @@
 	{/if}
 {:else if d.type === 'tv' && owned?.seasons.length}
 	<div class="owned" aria-label="Downloaded seasons">
-		<span class="lbl">Downloaded</span>
+		<span class="lbl" title="Sent from Jolly, or episode files already in your library folder">You have</span>
 		{#each allSeasons as n (n)}
 			{@const v = view(n)}
 			<span class="s {v.cls}" title={v.title}>{v.text}</span>
