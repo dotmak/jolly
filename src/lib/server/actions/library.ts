@@ -1,11 +1,11 @@
 import { readdir, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import type { BrowseResult, FolderEntry, MediaType } from '$lib/types';
-import { cfg } from './config';
-import { kvGet, kvSet } from './db';
-import { HttpError } from './http';
-import * as qbit from './qbit';
-import * as tmdb from './tmdb';
+import { cfg } from '$lib/server/core/config';
+import { kvGet, kvSet } from '$lib/server/core/db';
+import { HttpError } from '$lib/server/core/http';
+import * as qbit from '$lib/server/services/qbit';
+import * as tmdb from '$lib/server/services/tmdb';
 
 /**
  * Download-location browsing.

@@ -1,9 +1,9 @@
 import type { LatestGroup, LatestResponse, MediaItem } from '$lib/types';
-import { configured } from '$lib/server/config';
-import * as fl from '$lib/server/filelist';
-import { mapLimit, route } from '$lib/server/http';
-import { markInLibrary } from '$lib/server/jellyfin';
-import * as tmdb from '$lib/server/tmdb';
+import { configured } from '$lib/server/core/config';
+import * as fl from '$lib/server/services/filelist';
+import { mapLimit, route } from '$lib/server/core/http';
+import { markInLibrary } from '$lib/server/services/jellyfin';
+import * as tmdb from '$lib/server/services/tmdb';
 
 export const GET = route(async ({ url }): Promise<LatestResponse> => {
 	const kind = url.searchParams.get('kind') === 'movie' ? 'movie' : 'tv';

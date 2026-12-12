@@ -1,8 +1,8 @@
 import type { DiscoverType, SortKey } from '$lib/types';
-import * as catalog from '$lib/server/catalog';
-import { intParam, route } from '$lib/server/http';
-import { markInLibrary } from '$lib/server/jellyfin';
-import * as tmdb from '$lib/server/tmdb';
+import * as catalog from '$lib/server/actions/catalog';
+import { intParam, route } from '$lib/server/core/http';
+import { markInLibrary } from '$lib/server/services/jellyfin';
+import * as tmdb from '$lib/server/services/tmdb';
 
 const SORTS: SortKey[] = ['all', 'popular', 'airing', 'new', 'top', 'trending'];
 const TYPES: DiscoverType[] = ['tv', 'movie', 'all'];

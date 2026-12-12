@@ -1,6 +1,6 @@
 import type { MediaType, SearchResponse } from '$lib/types';
-import * as fl from '$lib/server/filelist';
-import { HttpError, intParam, normImdb, route } from '$lib/server/http';
+import * as fl from '$lib/server/services/filelist';
+import { HttpError, intParam, normImdb, route } from '$lib/server/core/http';
 
 export const GET = route(async ({ url }): Promise<SearchResponse> => {
 	const p = url.searchParams;

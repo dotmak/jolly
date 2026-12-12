@@ -312,9 +312,24 @@ Requires Node 22.13+ (uses the built-in `node:sqlite`). Data (cache, API call lo
 
 **Stack**: SvelteKit 2 + Svelte 5 (runes) with the Node adapter. One container, no external database.
 
+### Code layout
+
+Code is grouped by role. **Routes and jobs call actions, actions call services, everything uses core.**
+
 ```
-src/lib/server/   config, sqlite, auth, tmdb, filelist (rate limiter + cache), qbit, library (folder picker), follows (auto-download), jellyfin, jobs
-src/lib/          shared types, release-name parser, client state, UI components
-src/routes/api/   JSON endpoints used by the UI
-src/routes/       Discover, Search, FileList new, Following, Downloads, Login
+src/lib/server/
+  core/        plumbing every feature uses
+               config (.env), db (SQLite + cache), http (route helper, errors), auth (login, sessions), settings
+  services/    one file per outside service – how to talk to it, nothing more
+               tmdb, filelist (rate limiter + cache), nyaa, qbit, jellyfin, bencode (.torrent hashing)
+  actions/     what Jolly does, built on services
+               downloads (send, pause, remove), follows (auto-download), owned (what you have),
+               disk (episode files on disk), library (folder picker), catalog ("All on FileList")
+  jobs.ts      background timers: uploads poll, Following check, finished downloads
+src/lib/release/     release names: parse → rank → plan → labels (shared by server and browser)
+src/lib/actions/     browser-side actions (downloads: add, pause, resume, remove)
+src/lib/state/       browser state (preferences, availability badges, follows, toasts…)
+src/lib/components/  UI components
+src/routes/api/      JSON endpoints – thin: check the input, call an action or service
+src/routes/          pages: Discover, Search, FileList new, Following, Downloads, Settings, Login
 ```

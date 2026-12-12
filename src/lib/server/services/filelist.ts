@@ -5,9 +5,9 @@ import type {
   TorrentInfo,
 } from '$lib/types';
 import { bestResolution, parseRelease } from '$lib/release';
-import { cfg } from './config';
-import { db, kvGet, kvSet } from './db';
-import { HttpError, errMsg, normImdb, sleep } from './http';
+import { cfg } from '$lib/server/core/config';
+import { db, kvGet, kvSet } from '$lib/server/core/db';
+import { HttpError, errMsg, normImdb, sleep } from '$lib/server/core/http';
 
 const HOUR = 3600_000;
 const MIN_GAP_MS = 400; // spacing between consecutive API calls

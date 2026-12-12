@@ -6,8 +6,8 @@ import {
 	loginAllowed,
 	recordLoginFailure,
 	recordLoginSuccess
-} from '$lib/server/auth';
-import { HttpError, route, sleep } from '$lib/server/http';
+} from '$lib/server/core/auth';
+import { HttpError, route, sleep } from '$lib/server/core/http';
 
 export const POST = route(async ({ request, cookies, getClientAddress }) => {
 	const ip = getClientAddress();

@@ -1,5 +1,5 @@
-import * as follows from '$lib/server/follows';
-import { HttpError, route } from '$lib/server/http';
+import * as follows from '$lib/server/actions/follows';
+import { HttpError, route } from '$lib/server/core/http';
 import type { FollowRequest } from '$lib/types';
 
 export const GET = route(async () => ({ follows: await follows.list() }));

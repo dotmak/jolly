@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import { untrack } from 'svelte';
-	import { ApiError, api } from '$lib/api';
+	import { addTorrent, addTorrents } from '$lib/actions/downloads';
+	import { api } from '$lib/api';
 	import { ago, bytes } from '$lib/format';
 	import {
 		RES_RANK,
@@ -21,7 +22,7 @@
 	import { follow, follows, followsState, loadFollows } from '$lib/state/follows.svelte';
 	import { lastSent, requestSave } from '$lib/state/save.svelte';
 	import { toast } from '$lib/state/toast.svelte';
-	import type { AddResult, DownloadItem, MediaType, Owned, Resolution, Season, TorrentInfo } from '$lib/types';
+	import type { DownloadItem, MediaType, Owned, Resolution, Season, TorrentInfo } from '$lib/types';
 	import Icon from './Icon.svelte';
 
 	type SortMode = 'best' | 'episode' | 'seeders' | 'newest' | 'size';
@@ -171,18 +172,12 @@
 		}
 		sending.add(t.id);
 		try {
-			const r = await api<AddResult>('/api/qbit/add', {
-				json: { torrentId: t.id, mediaType: mediaType ?? undefined, tmdbId: tmdbId ?? undefined }
-			});
+			const r = await addTorrent(t, { mediaType, tmdbId });
 			sentNow.set(t.id, r.hash);
-			toast(`Sent to qBittorrent${r.savePath ? ` → ${r.savePath}` : ''}`, 'success');
+			if (r.duplicate) toast('Already in qBittorrent', 'info');
+			else toast(`Sent to qBittorrent${r.savePath ? ` → ${r.savePath}` : ''}`, 'success');
 		} catch (e) {
-			if (e instanceof ApiError && e.status === 409) {
-				sentNow.set(t.id, t.added?.hash ?? null);
-				toast('Already in qBittorrent', 'info');
-			} else {
-				toast(e instanceof Error ? e.message : String(e), 'error', 9000);
-			}
+			toast(e instanceof Error ? e.message : String(e), 'error', 9000);
 		} finally {
 			sending.delete(t.id);
 		}
@@ -219,28 +214,16 @@
 		}
 		bulkKey = key;
 		bulkDone = 0;
-		let sent = 0;
-		let dupes = 0;
-		const errors: string[] = [];
-		for (const t of todo) {
-			sending.add(t.id);
-			try {
-				const r = await api<AddResult>('/api/qbit/add', {
-					json: { torrentId: t.id, mediaType: 'tv', tmdbId: tmdbId ?? undefined }
-				});
-				sentNow.set(t.id, r.hash);
-				sent++;
-			} catch (e) {
-				if (e instanceof ApiError && e.status === 409) {
-					sentNow.set(t.id, t.added?.hash ?? null);
-					dupes++;
-				} else errors.push(e instanceof Error ? e.message : String(e));
-			} finally {
-				sending.delete(t.id);
-				bulkDone++;
-			}
-		}
+		let current: number | null = null;
+		const res = await addTorrents(todo, { mediaType: 'tv', tmdbId }, (done, t) => {
+			if (current !== null) sending.delete(current);
+			bulkDone = done;
+			current = t.id >= 0 ? t.id : null;
+			if (current !== null) sending.add(current);
+		});
+		for (const [id, r] of res.results) sentNow.set(id, r.hash);
 		bulkKey = null;
+		const { sent, duplicates: dupes, errors } = res;
 		if (sent || dupes)
 			toast(
 				`Sent ${sent} torrent${sent === 1 ? '' : 's'} of ${label} to qBittorrent` +

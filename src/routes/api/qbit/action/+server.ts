@@ -1,11 +1,10 @@
-import { db } from '$lib/server/db';
-import { forgetDisk } from '$lib/server/disk';
-import { HttpError, route } from '$lib/server/http';
-import * as qbit from '$lib/server/qbit';
+import { pauseTorrents, removeTorrents, resumeTorrents } from '$lib/server/actions/downloads';
+import { HttpError, route } from '$lib/server/core/http';
 
 const ACTIONS = ['pause', 'resume', 'remove'] as const;
 type Action = (typeof ACTIONS)[number];
 
+/** Pause, resume or remove torrents in qBittorrent. */
 export const POST = route(async ({ request }) => {
 	const body = await request.json().catch(() => ({}));
 	const action = body?.action as Action;
@@ -15,18 +14,8 @@ export const POST = route(async ({ request }) => {
 	if (!ACTIONS.includes(action) || !hashes.length) {
 		throw new HttpError('action (pause|resume|remove) and hashes are required', 400);
 	}
-	if (action === 'remove') {
-		const deleteFiles = body?.deleteFiles === true;
-		await qbit.remove(hashes, deleteFiles);
-		if (deleteFiles) {
-			// The files are gone, so the title page no longer shows these as downloaded. The history
-			// row stays, so Following won't download the same episodes again.
-			const mark = db().prepare('UPDATE downloads SET files_deleted_at = ? WHERE lower(hash) = ?');
-			for (const h of hashes) mark.run(Date.now(), h.toLowerCase());
-			forgetDisk(); // re-read the library folder next time
-		}
-	} else {
-		await qbit.control(action, hashes);
-	}
+	if (action === 'remove') await removeTorrents(hashes, body?.deleteFiles === true);
+	else if (action === 'pause') await pauseTorrents(hashes);
+	else await resumeTorrents(hashes);
 	return { ok: true };
 });

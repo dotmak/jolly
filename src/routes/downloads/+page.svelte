@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { pauseTorrents, removeTorrents, resumeTorrents } from '$lib/actions/downloads';
 	import { api } from '$lib/api';
 	import { bytes, eta, speed } from '$lib/format';
 	import Icon from '$lib/components/Icon.svelte';
@@ -76,7 +77,7 @@
 		const action = isPaused(t.state) ? 'resume' : 'pause';
 		busy = t.hash;
 		try {
-			await api('/api/qbit/action', { json: { action, hashes: [t.hash] } });
+			await (action === 'pause' ? pauseTorrents : resumeTorrents)([t.hash]);
 			await refresh();
 		} catch (e) {
 			toast(e instanceof Error ? e.message : String(e), 'error');
@@ -92,7 +93,7 @@
 		confirmRemove = null;
 		busy = t.hash;
 		try {
-			await api('/api/qbit/action', { json: { action: 'remove', hashes: [t.hash], deleteFiles } });
+			await removeTorrents([t.hash], deleteFiles);
 			toast(deleteFiles ? `Removed “${t.name}” and deleted its files` : `Removed “${t.name}” – files kept`, 'success');
 			await refresh();
 		} catch (e) {
@@ -112,7 +113,7 @@
 		if (!targets.length) return;
 		bulk = action;
 		try {
-			await api('/api/qbit/action', { json: { action, hashes: targets.map((t) => t.hash) } });
+			await (action === 'pause' ? pauseTorrents : resumeTorrents)(targets.map((t) => t.hash));
 			toast(`${action === 'pause' ? 'Paused' : 'Resumed'} ${targets.length} torrent${targets.length === 1 ? '' : 's'}`, 'success');
 			await refresh();
 		} catch (e) {

@@ -1,8 +1,8 @@
 import { parseRelease } from '$lib/release';
-import { cached, db } from './db';
-import type { StoredTorrent } from './filelist';
-import { HttpError, errMsg, sleep } from './http';
-import { getSettings } from './settings';
+import { cached, db } from '$lib/server/core/db';
+import type { StoredTorrent } from '$lib/server/services/filelist';
+import { HttpError, errMsg, sleep } from '$lib/server/core/http';
+import { getSettings } from '$lib/server/core/settings';
 
 /**
  * nyaa.si – public anime tracker, searched through its RSS feed (no account needed).
@@ -45,7 +45,6 @@ function parseSize(s: string): number {
 
 function parseItem(xml: string): StoredTorrent | null {
 	const name = tag(xml, 'title');
-	const link = tag(xml, 'link');
 	const nyaaId = Number(tag(xml, 'guid').match(/\/view\/(\d+)/)?.[1]);
 	if (!name || !Number.isInteger(nyaaId) || nyaaId <= 0) return null;
 	const category = tag(xml, 'nyaa:category') || 'Anime';
@@ -68,7 +67,8 @@ function parseItem(xml: string): StoredTorrent | null {
 		uploadedAt: Number.isFinite(t) ? t : null,
 		description: '',
 		release: parseRelease(name, 'anime'),
-		downloadLink: link || `${BASE}/download/${nyaaId}.torrent`
+		// The server fetches this link, so never trust a URL from the feed: always nyaa.si itself.
+		downloadLink: `${BASE}/download/${nyaaId}.torrent`
 	};
 }
 

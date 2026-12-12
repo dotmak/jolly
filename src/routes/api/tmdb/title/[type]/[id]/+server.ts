@@ -1,6 +1,6 @@
-import { HttpError, intParam, route } from '$lib/server/http';
-import { markOne } from '$lib/server/jellyfin';
-import * as tmdb from '$lib/server/tmdb';
+import { HttpError, intParam, route } from '$lib/server/core/http';
+import { markOne } from '$lib/server/services/jellyfin';
+import * as tmdb from '$lib/server/services/tmdb';
 
 export const GET = route(async ({ params }) => {
 	const type = params.type;

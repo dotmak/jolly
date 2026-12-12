@@ -1,7 +1,7 @@
-import { toPublic } from '$lib/server/filelist';
-import { HttpError, intParam, route } from '$lib/server/http';
-import * as nyaa from '$lib/server/nyaa';
-import * as tmdb from '$lib/server/tmdb';
+import { toPublic } from '$lib/server/services/filelist';
+import { HttpError, intParam, route } from '$lib/server/core/http';
+import * as nyaa from '$lib/server/services/nyaa';
+import * as tmdb from '$lib/server/services/tmdb';
 
 /** ?q=text, or ?type=tv&id=123 to search by the title's romaji / English name. */
 export const GET = route(async ({ url }) => {

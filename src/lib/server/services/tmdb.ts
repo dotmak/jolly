@@ -8,9 +8,9 @@ import type {
 	SortKey,
 	TitleDetails
 } from '$lib/types';
-import { cfg } from './config';
-import { cached } from './db';
-import { HttpError, errMsg, mapLimit, normImdb, sleep } from './http';
+import { cfg } from '$lib/server/core/config';
+import { cached } from '$lib/server/core/db';
+import { HttpError, errMsg, mapLimit, normImdb, sleep } from '$lib/server/core/http';
 
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;

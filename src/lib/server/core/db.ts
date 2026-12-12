@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { cfg } from './config';
+import { cfg } from '$lib/server/core/config';
 
 let instance: DatabaseSync | null = null;
 

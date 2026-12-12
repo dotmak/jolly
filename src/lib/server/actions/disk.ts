@@ -1,10 +1,10 @@
 import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { parseRelease } from '$lib/release';
-import { db } from './db';
-import { errMsg } from './http';
-import * as tmdb from './tmdb';
-import { fromQbitPath, libraryMode, listFolders, localPath, matchesTitle, normTitle, splitRel, tvBaseFolder } from './library';
+import { db } from '$lib/server/core/db';
+import { errMsg } from '$lib/server/core/http';
+import * as tmdb from '$lib/server/services/tmdb';
+import { fromQbitPath, libraryMode, listFolders, localPath, matchesTitle, normTitle, splitRel, tvBaseFolder } from '$lib/server/actions/library';
 
 /**
  * Episodes of a series that are on disk – including anything downloaded before Jolly existed.

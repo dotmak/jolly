@@ -1,5 +1,5 @@
-import { route } from '$lib/server/http';
-import { getSettings, updateSettings } from '$lib/server/settings';
+import { route } from '$lib/server/core/http';
+import { getSettings, updateSettings } from '$lib/server/core/settings';
 
 export const GET = route(() => getSettings());
 

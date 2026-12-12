@@ -1,6 +1,6 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { cfg } from './config';
-import { kvGet, kvSet } from './db';
+import { cfg } from '$lib/server/core/config';
+import { kvGet, kvSet } from '$lib/server/core/db';
 
 export const SESSION_COOKIE = 'md_session';
 

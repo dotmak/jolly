@@ -1,6 +1,6 @@
-import { configured } from '$lib/server/config';
-import { route } from '$lib/server/http';
-import * as qbit from '$lib/server/qbit';
+import { configured } from '$lib/server/core/config';
+import { route } from '$lib/server/core/http';
+import * as qbit from '$lib/server/services/qbit';
 
 export const GET = route(async () => {
 	if (!configured().qbit) return { ok: false, error: 'QBIT_URL is not configured' };

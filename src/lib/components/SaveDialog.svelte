@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { ApiError, api } from '$lib/api';
+	import { addTorrents } from '$lib/actions/downloads';
+	import { api } from '$lib/api';
 	import { bytes } from '$lib/format';
 	import { finishSave, lastSent, saveDialog, type SaveOutcome } from '$lib/state/save.svelte';
 	import { toast } from '$lib/state/toast.svelte';
-	import type { AddResult, BrowseResult } from '$lib/types';
+	import type { BrowseResult } from '$lib/types';
 	import Icon from './Icon.svelte';
 
 	type Choice = 'existing' | 'new' | 'here';
@@ -87,36 +88,17 @@
 		submitting = true;
 		submitError = null;
 		progress = 0;
-		const out: SaveOutcome = new Map();
-		const errors: string[] = [];
-		let dupes = 0;
-		let savePath: string | null = null;
-		// One at a time: each add downloads a .torrent from FileList and talks to qBittorrent.
-		for (const t of r.torrents) {
-			try {
-				const res = await api<AddResult>('/api/qbit/add', {
-					json: {
-						torrentId: t.id,
-						mediaType: r.mediaType,
-						tmdbId: r.tmdbId ?? undefined,
-						location: { path: browse.path, subfolder }
-					}
-				});
-				out.set(t.id, res);
-				savePath ??= res.savePath;
-			} catch (e) {
-				if (e instanceof ApiError && e.status === 409) {
-					dupes++;
-					out.set(t.id, { hash: t.added?.hash ?? null, savePath: null, name: t.name, duplicate: true });
-				} else {
-					errors.push(`${t.name}: ${e instanceof Error ? e.message : String(e)}`);
-				}
-			}
-			progress++;
-		}
+		const res = await addTorrents(
+			r.torrents,
+			{ mediaType: r.mediaType, tmdbId: r.tmdbId, location: { path: browse.path, subfolder } },
+			(done) => (progress = done)
+		);
 		submitting = false;
+		const out: SaveOutcome = res.results;
+		const { errors, savePath } = res;
+		const dupes = res.duplicates;
 
-		const sent = out.size - dupes;
+		const sent = res.sent;
 		if (r.torrents.length === 1) {
 			if (sent) toast(`Sent to qBittorrent → ${savePath ?? preview}`, 'success');
 			else if (dupes) toast('Already in qBittorrent', 'info');

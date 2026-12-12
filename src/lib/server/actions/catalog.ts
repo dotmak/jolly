@@ -1,7 +1,7 @@
 import type { DiscoverType, MediaItem, Paged } from '$lib/types';
-import { db } from './db';
-import { mapLimit } from './http';
-import * as tmdb from './tmdb';
+import { db } from '$lib/server/core/db';
+import { mapLimit } from '$lib/server/core/http';
+import * as tmdb from '$lib/server/services/tmdb';
 
 /**
  * "All" on the Discover page: every title this app has seen on FileList – from the free

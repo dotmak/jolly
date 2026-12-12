@@ -1,5 +1,5 @@
-import { sendToQbit } from '$lib/server/downloads';
-import { HttpError, route } from '$lib/server/http';
+import { sendToQbit } from '$lib/server/actions/downloads';
+import { HttpError, route } from '$lib/server/core/http';
 
 export const POST = route(async ({ request }) => {
 	const body = await request.json().catch(() => ({}));

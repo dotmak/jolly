@@ -1,5 +1,5 @@
-import { intParam, route } from '$lib/server/http';
-import { browse } from '$lib/server/library';
+import { intParam, route } from '$lib/server/core/http';
+import { browse } from '$lib/server/actions/library';
 
 /**
  * ?path=Media/TV%20Series  → list that folder (relative to LIBRARY_ROOT, "" = root)

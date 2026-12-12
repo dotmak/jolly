@@ -1,13 +1,21 @@
 import { guessMediaType } from '$lib/release';
 import type { AddResult, MediaType } from '$lib/types';
-import { infoHash } from './bencode';
-import { cfg } from './config';
-import { db } from './db';
-import { fetchTorrentFile, getStoredTorrent } from './filelist';
-import { HttpError } from './http';
-import { libraryMode, rememberLocation, resolveLocation, titleFolderName } from './library';
-import * as qbit from './qbit';
-import * as tmdb from './tmdb';
+import { infoHash } from '$lib/server/services/bencode';
+import { cfg } from '$lib/server/core/config';
+import { db } from '$lib/server/core/db';
+import { fetchTorrentFile, getStoredTorrent } from '$lib/server/services/filelist';
+import { HttpError } from '$lib/server/core/http';
+import { libraryMode, rememberLocation, resolveLocation, titleFolderName } from '$lib/server/actions/library';
+import * as qbit from '$lib/server/services/qbit';
+import * as tmdb from '$lib/server/services/tmdb';
+import { forgetDisk } from '$lib/server/actions/disk';
+
+/**
+ * Downloads: everything Jolly does with torrents in qBittorrent.
+ *  - sendToQbit      add a FileList / nyaa.si torrent (records it in the download history)
+ *  - pauseTorrents / resumeTorrents
+ *  - removeTorrents  remove from qBittorrent, optionally deleting the files
+ */
 
 /** Join paths as qBittorrent sees them – which may be a Windows machine. */
 function joinPath(basePath: string, folder: string): string {
@@ -75,4 +83,20 @@ export async function sendToQbit(input: {
 	record();
 	if (pickedRel !== null) rememberLocation(type, pickedRel);
 	return { hash, savePath: savePath ?? null, name: t.name };
+}
+
+export const pauseTorrents = (hashes: string[]) => qbit.control('pause', hashes);
+export const resumeTorrents = (hashes: string[]) => qbit.control('resume', hashes);
+
+/**
+ * Remove torrents from qBittorrent. With `deleteFiles` the files go too: the title page then
+ * stops showing them as downloaded, but the history row stays so Following won't download the
+ * same episodes again.
+ */
+export async function removeTorrents(hashes: string[], deleteFiles: boolean): Promise<void> {
+	await qbit.remove(hashes, deleteFiles);
+	if (!deleteFiles) return;
+	const mark = db().prepare('UPDATE downloads SET files_deleted_at = ? WHERE lower(hash) = ?');
+	for (const h of hashes) mark.run(Date.now(), h.toLowerCase());
+	forgetDisk(); // re-read the library folder next time
 }

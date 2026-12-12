@@ -1,6 +1,6 @@
 import type { DownloadItem } from '$lib/types';
-import { cfg } from './config';
-import { HttpError, errMsg } from './http';
+import { cfg } from '$lib/server/core/config';
+import { HttpError, errMsg } from '$lib/server/core/http';
 
 /** qBittorrent Web API v2 client (works with qBittorrent 4.1+ and 5.x). */
 

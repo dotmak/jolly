@@ -1,10 +1,10 @@
 import { parseRelease } from '$lib/release';
 import type { MediaType, Owned, OwnedSeason } from '$lib/types';
-import { configured } from './config';
-import { db } from './db';
-import { diskEpisodes } from './disk';
-import * as qbit from './qbit';
-import * as tmdb from './tmdb';
+import { configured } from '$lib/server/core/config';
+import { db } from '$lib/server/core/db';
+import { diskEpisodes } from '$lib/server/actions/disk';
+import * as qbit from '$lib/server/services/qbit';
+import * as tmdb from '$lib/server/services/tmdb';
 
 type SeasonMap = Map<number, { pack: boolean; eps: Set<number>; onDisk: Set<number>; progress: number | null }>;
 

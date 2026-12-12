@@ -1,5 +1,5 @@
-import { HttpError, intParam, route } from '$lib/server/http';
-import { owned } from '$lib/server/owned';
+import { HttpError, intParam, route } from '$lib/server/core/http';
+import { owned } from '$lib/server/actions/owned';
 
 /** Seasons/episodes of a title already sent to qBittorrent, with live progress. */
 export const GET = route(async ({ params }) => {

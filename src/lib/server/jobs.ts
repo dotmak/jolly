@@ -1,11 +1,11 @@
-import { cfg, configured } from './config';
-import { cleanup, db } from './db';
-import { latest, rateStatus } from './filelist';
-import * as catalog from './catalog';
-import * as follows from './follows';
-import { errMsg } from './http';
-import * as jellyfin from './jellyfin';
-import * as qbit from './qbit';
+import { cfg, configured } from '$lib/server/core/config';
+import { cleanup, db } from '$lib/server/core/db';
+import { latest, rateStatus } from '$lib/server/services/filelist';
+import * as catalog from '$lib/server/actions/catalog';
+import * as follows from '$lib/server/actions/follows';
+import { errMsg } from '$lib/server/core/http';
+import * as jellyfin from '$lib/server/services/jellyfin';
+import * as qbit from '$lib/server/services/qbit';
 
 let started = false;
 

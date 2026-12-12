@@ -1,6 +1,6 @@
-import { cfg } from '$lib/server/config';
-import { route } from '$lib/server/http';
-import * as qbit from '$lib/server/qbit';
+import { cfg } from '$lib/server/core/config';
+import { route } from '$lib/server/core/http';
+import * as qbit from '$lib/server/services/qbit';
 
 export const GET = route(async ({ url }) => {
 	const hashes = (url.searchParams.get('hashes') ?? '')

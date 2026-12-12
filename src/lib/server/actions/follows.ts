@@ -1,12 +1,12 @@
 import { better, parseRelease } from '$lib/release';
 import type { FollowInfo, FollowRequest, Resolution, TitleDetails } from '$lib/types';
-import { configured } from './config';
-import { db } from './db';
-import { sendToQbit } from './downloads';
-import * as fl from './filelist';
-import { HttpError, errMsg } from './http';
-import { diskEpisodes } from './disk';
-import * as tmdb from './tmdb';
+import { configured } from '$lib/server/core/config';
+import { db } from '$lib/server/core/db';
+import { sendToQbit } from '$lib/server/actions/downloads';
+import * as fl from '$lib/server/services/filelist';
+import { HttpError, errMsg } from '$lib/server/core/http';
+import { diskEpisodes } from '$lib/server/actions/disk';
+import * as tmdb from '$lib/server/services/tmdb';
 
 /**
  * Auto-download for followed series.

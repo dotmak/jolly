@@ -1,6 +1,6 @@
 import type { MediaItem, MediaType } from '$lib/types';
-import { cfg, configured } from './config';
-import { errMsg } from './http';
+import { cfg, configured } from '$lib/server/core/config';
+import { errMsg } from '$lib/server/core/http';
 
 /** Optional Jellyfin integration: "already in library" badges + library refresh. */
 

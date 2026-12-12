@@ -1,5 +1,5 @@
 import type { AppSettings } from '$lib/types';
-import { kvGet, kvSet } from './db';
+import { kvGet, kvSet } from '$lib/server/core/db';
 
 const KEY = 'settings:v1';
 

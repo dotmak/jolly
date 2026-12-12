@@ -1,7 +1,7 @@
 import type { Availability } from '$lib/types';
-import { configured } from '$lib/server/config';
-import * as fl from '$lib/server/filelist';
-import { normImdb, route } from '$lib/server/http';
+import { configured } from '$lib/server/core/config';
+import * as fl from '$lib/server/services/filelist';
+import { normImdb, route } from '$lib/server/core/http';
 
 /** ?imdb=tt1,tt2 → cached availability. Add &live=1 to search FileList for unknown ones (max 5). */
 export const GET = route(async ({ url }) => {
