@@ -190,6 +190,12 @@ export async function listDirectories(dirPath: string): Promise<string[]> {
 		.filter(Boolean);
 }
 
+/** Remove torrents from qBittorrent, optionally deleting their downloaded files too. */
+export async function remove(hashes: string[], deleteFiles: boolean): Promise<void> {
+	const body = new URLSearchParams({ hashes: hashes.join('|'), deleteFiles: String(deleteFiles) });
+	await ensureOk(await api('/api/v2/torrents/delete', { method: 'POST', body }), 'remove');
+}
+
 /** Pause/resume; qBittorrent 5 renamed these endpoints to stop/start. */
 export async function control(action: 'pause' | 'resume', hashes: string[]): Promise<void> {
 	const body = new URLSearchParams({ hashes: hashes.join('|') });

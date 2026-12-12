@@ -312,7 +312,8 @@ export function toPublic(list: StoredTorrent[]): TorrentInfo[] {
     const ids = list.map((t) => t.id);
     const rows = db()
       .prepare(
-        `SELECT torrent_id, hash, added_at FROM downloads WHERE torrent_id IN (${ids.map(() => '?').join(',')})`,
+        // torrents removed together with their files count as not downloaded any more
+        `SELECT torrent_id, hash, added_at FROM downloads WHERE files_deleted_at IS NULL AND torrent_id IN (${ids.map(() => '?').join(',')})`,
       )
       .all(...ids) as {
       torrent_id: number;

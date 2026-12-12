@@ -85,6 +85,43 @@
 		}
 	}
 
+	// ---- remove (one torrent): asks whether to keep the downloaded files -------------------
+	let confirmRemove = $state<string | null>(null);
+
+	async function remove(t: DownloadItem, deleteFiles: boolean) {
+		confirmRemove = null;
+		busy = t.hash;
+		try {
+			await api('/api/qbit/action', { json: { action: 'remove', hashes: [t.hash], deleteFiles } });
+			toast(deleteFiles ? `Removed “${t.name}” and deleted its files` : `Removed “${t.name}” – files kept`, 'success');
+			await refresh();
+		} catch (e) {
+			toast(e instanceof Error ? e.message : String(e), 'error');
+		} finally {
+			busy = null;
+		}
+	}
+
+	// ---- pause / resume everything in the current view -----------------------------------
+	const running = $derived((list ?? []).filter((t) => !isPaused(t.state)));
+	const paused = $derived((list ?? []).filter((t) => isPaused(t.state)));
+	let bulk = $state<'pause' | 'resume' | null>(null);
+
+	async function all(action: 'pause' | 'resume') {
+		const targets = action === 'pause' ? running : paused;
+		if (!targets.length) return;
+		bulk = action;
+		try {
+			await api('/api/qbit/action', { json: { action, hashes: targets.map((t) => t.hash) } });
+			toast(`${action === 'pause' ? 'Paused' : 'Resumed'} ${targets.length} torrent${targets.length === 1 ? '' : 's'}`, 'success');
+			await refresh();
+		} catch (e) {
+			toast(e instanceof Error ? e.message : String(e), 'error');
+		} finally {
+			bulk = null;
+		}
+	}
+
 	const totals = $derived.by(() => {
 		const l = list ?? [];
 		return {
@@ -106,9 +143,31 @@
 			{/if}
 		</p>
 	</div>
+	<div class="head-actions">
+		{#if list?.length}
+			<button
+				class="btn sm"
+				onclick={() => all('pause')}
+				disabled={!running.length || !!bulk}
+				title={scope === 'app' ? 'Pause every torrent sent from Jolly' : 'Pause every torrent in qBittorrent'}
+			>
+				{#if bulk === 'pause'}<span class="spinner"></span>{:else}<Icon name="pause" size={14} />{/if}
+				Pause all{running.length ? ` (${running.length})` : ''}
+			</button>
+			<button
+				class="btn sm"
+				onclick={() => all('resume')}
+				disabled={!paused.length || !!bulk}
+				title={scope === 'app' ? 'Resume every torrent sent from Jolly' : 'Resume every torrent in qBittorrent'}
+			>
+				{#if bulk === 'resume'}<span class="spinner"></span>{:else}<Icon name="play" size={14} />{/if}
+				Resume all{paused.length ? ` (${paused.length})` : ''}
+			</button>
+		{/if}
 	<div class="seg">
 		<button class:active={scope === 'app'} onclick={() => setScope('app')}>Sent from here</button>
 		<button class:active={scope === 'all'} onclick={() => setScope('all')}>All torrents</button>
+	</div>
 	</div>
 </div>
 
@@ -134,7 +193,29 @@
 					<button class="btn sm ghost" onclick={() => control(t)} disabled={busy === t.hash} title={isPaused(t.state) ? 'Resume' : 'Pause'}>
 						<Icon name={isPaused(t.state) ? 'play' : 'pause'} size={14} />
 					</button>
+					<button
+						class="btn sm ghost danger"
+						onclick={() => (confirmRemove = confirmRemove === t.hash ? null : t.hash)}
+						disabled={busy === t.hash}
+						title="Remove from qBittorrent…"
+					>
+						<Icon name="trash" size={14} />
+					</button>
 				</div>
+				{#if confirmRemove === t.hash}
+					<div class="confirm">
+						<span>Remove this torrent from qBittorrent?</span>
+						<div class="confirm-btns">
+							<button class="btn sm" onclick={() => remove(t, false)} title="Stop seeding and remove it from qBittorrent; the video files stay on disk">
+								Remove, keep files
+							</button>
+							<button class="btn sm danger-solid" onclick={() => remove(t, true)} title="Remove it from qBittorrent and delete the downloaded files from disk">
+								<Icon name="trash" size={14} /> Remove and delete files
+							</button>
+							<button class="btn sm ghost" onclick={() => (confirmRemove = null)}>Cancel</button>
+						</div>
+					</div>
+				{/if}
 				<div class="bar"><span class={color || 'muted'} style="width: {pct}%"></span></div>
 				<div class="meta">
 					<span><b>{pct}%</b> of {bytes(t.size)}</span>
@@ -154,6 +235,23 @@
 {/if}
 
 <style>
+	.head-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+	.danger:hover:not(:disabled) { color: var(--red); }
+	.danger-solid { background: var(--red); border-color: var(--red); color: #fff; }
+	.danger-solid:hover:not(:disabled) { filter: brightness(1.1); }
+	.confirm {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+		padding: 10px 12px;
+		border-radius: var(--radius-sm);
+		background: rgba(248, 113, 113, 0.08);
+		border: 1px solid rgba(248, 113, 113, 0.35);
+		font-size: 13px;
+	}
+	.confirm-btns { display: flex; flex-wrap: wrap; gap: 6px; }
 	.rows { display: flex; flex-direction: column; gap: 10px; }
 	.ph { height: 86px; border-radius: var(--radius); }
 	.row {

@@ -84,8 +84,17 @@ export function db(): DatabaseSync {
 	mkdirSync(dir, { recursive: true });
 	const d = new DatabaseSync(join(dir, 'media-discovery.db'));
 	d.exec(SCHEMA);
+	migrate(d);
 	instance = d;
 	return d;
+}
+
+/** Columns added after the first release (CREATE TABLE IF NOT EXISTS won't add them). */
+function migrate(d: DatabaseSync): void {
+	const has = (table: string, col: string) =>
+		(d.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).some((c) => c.name === col);
+	// set when the torrent was removed from qBittorrent together with its files
+	if (!has('downloads', 'files_deleted_at')) d.exec('ALTER TABLE downloads ADD COLUMN files_deleted_at INTEGER');
 }
 
 export function kvGet<T>(key: string): T | undefined {

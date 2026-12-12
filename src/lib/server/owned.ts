@@ -13,7 +13,9 @@ import * as tmdb from './tmdb';
 export async function owned(type: MediaType, id: number): Promise<Owned> {
 	const d = await tmdb.details(type, id);
 	const rows = db()
-		.prepare('SELECT hash, name FROM downloads WHERE tmdb_id = ? OR (imdb IS NOT NULL AND imdb = ?)')
+		.prepare(
+			'SELECT hash, name FROM downloads WHERE (tmdb_id = ? OR (imdb IS NOT NULL AND imdb = ?)) AND files_deleted_at IS NULL'
+		)
 		.all(id, d.imdb ?? '') as { hash: string | null; name: string }[];
 	if (!rows.length) return { seasons: [], movie: null };
 
