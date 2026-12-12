@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { api } from '$lib/api';
-	import Icon from '$lib/components/Icon.svelte';
+	import { Play } from '@lucide/svelte';
 
 	let username = $state('');
 	let password = $state('');
@@ -29,61 +29,32 @@
 	}
 </script>
 
-<div class="wrap">
-	<form class="card" onsubmit={submit}>
-		<div class="brand">
-			<span class="logo"><Icon name="play" size={18} /></span>
-			<h1>Jolly</h1>
+<div
+	class="grid h-screen-zoom place-items-center bg-[radial-gradient(1000px_600px_at_20%_0%,rgb(139_123_255/0.12),transparent_60%),radial-gradient(800px_500px_at_100%_100%,rgb(232_121_249/0.08),transparent_60%)] p-5"
+>
+	<form
+		class="flex w-[min(380px,100%)] animate-fade-up flex-col gap-4 rounded-lg border border-line bg-surface p-8 shadow-pop [&_label]:flex [&_label]:flex-col [&_label]:gap-1.5 [&_label]:text-[13px] [&_label]:text-fg-2"
+		onsubmit={submit}
+	>
+		<div class="mb-2 flex items-center gap-3">
+			<span class="grid size-9.5 place-items-center rounded-[11px] bg-linear-135 from-accent to-pink text-white"
+				><Play size={18} fill="currentColor" /></span
+			>
+			<h1 class="text-xl font-bold tracking-tight">Jolly</h1>
 		</div>
 		<label>
 			<span>Username</span>
 			<!-- svelte-ignore a11y_autofocus -->
-			<input type="text" bind:value={username} autocomplete="username" autofocus required />
+			<input type="text" class="h-10!" bind:value={username} autocomplete="username" autofocus required />
 		</label>
 		<label>
 			<span>Password</span>
-			<input type="password" bind:value={password} autocomplete="current-password" required />
+			<input type="password" class="h-10!" bind:value={password} autocomplete="current-password" required />
 		</label>
 		{#if error}<div class="error-box">{error}</div>{/if}
-		<button class="btn primary" type="submit" disabled={busy}>
+		<button class="btn primary mt-1.5 h-10 justify-center" type="submit" disabled={busy}>
 			{#if busy}<span class="spinner"></span>{/if} Sign in
 		</button>
 	</form>
 </div>
 
-<style>
-	.wrap {
-		min-height: calc(100vh / var(--zoom, 1));
-		display: grid;
-		place-items: center;
-		padding: 20px;
-		background:
-			radial-gradient(1000px 600px at 20% 0%, rgba(139, 123, 255, 0.12), transparent 60%),
-			radial-gradient(800px 500px at 100% 100%, rgba(232, 121, 249, 0.08), transparent 60%);
-	}
-	.card {
-		width: min(380px, 100%);
-		display: flex;
-		flex-direction: column;
-		gap: 16px;
-		padding: 32px;
-		border-radius: var(--radius-lg);
-		background: var(--surface);
-		border: 1px solid var(--border);
-		box-shadow: var(--shadow);
-	}
-	.brand { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
-	.logo {
-		display: grid;
-		place-items: center;
-		width: 38px;
-		height: 38px;
-		border-radius: 11px;
-		background: linear-gradient(135deg, var(--accent), #e879f9);
-		color: white;
-	}
-	h1 { margin: 0; font-size: 20px; letter-spacing: -0.01em; }
-	label { display: flex; flex-direction: column; gap: 6px; color: var(--text-2); font-size: 13px; }
-	input { height: 40px; }
-	.btn { height: 40px; justify-content: center; margin-top: 6px; }
-</style>

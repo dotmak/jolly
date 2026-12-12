@@ -143,7 +143,7 @@
 			{/if}
 		</p>
 	</div>
-	<div class="toggles">
+	<div class="flex flex-wrap gap-5">
 		<Switch
 			bind:checked={prefs.onlyAvailable}
 			label="Only on FileList"
@@ -159,19 +159,19 @@
 	</div>
 </div>
 
-<section class="toolbar">
-	<div class="row">
+<section class="mb-6.5 flex flex-col gap-3.5 border-b border-line pb-5.5">
+	<div class="flex flex-wrap items-center gap-3">
 		<div class="seg">
 			<button class:active={prefs.type === 'tv'} onclick={() => setType('tv')}>Series</button>
 			<button class:active={prefs.type === 'movie'} onclick={() => setType('movie')}>Movies</button>
 			<button class:active={prefs.type === 'all'} onclick={() => setType('all')}>All</button>
 		</div>
-		<div class="sorts">
+		<div class="flex flex-wrap gap-1.5">
 			{#each SORTS[prefs.type] as s (s.key)}
 				<button class="chip" class:active={sort === s.key} onclick={() => setSort(s.key)}>{s.label}</button>
 			{/each}
 		</div>
-		<span class="spacer"></span>
+		<span class="flex-1"></span>
 		<select
 			value={genre ?? ''}
 			onchange={(e) => (prefs.genre[prefs.type] = Number(e.currentTarget.value) || null)}
@@ -184,8 +184,8 @@
 			{/each}
 		</select>
 	</div>
-	<div class="row">
-		<div class="sorts" role="group" aria-label="Minimum rating">
+	<div class="flex flex-wrap items-center gap-3">
+		<div class="flex flex-wrap gap-1.5" role="group" aria-label="Minimum rating">
 			{#each RATINGS as r (r)}
 				<button class="chip sm" class:active={prefs.minRating === r} onclick={() => (prefs.minRating = r)}>
 					{r ? `★ ${r}+` : 'Any rating'}
@@ -199,10 +199,10 @@
 </section>
 
 {#if error}
-	<div class="error-box">{error}</div>
+	<div class="error-box mb-5">{error}</div>
 {/if}
 {#if sort === 'all' && !loading}
-	<p class="hint">
+	<p class="-mt-2.5 mb-5 text-[12.5px] text-muted">
 		Built from FileList uploads the app has already seen (the background poll + your searches), so it costs no FileList API calls and grows over time.
 		{#if pending}<b>{pending.toLocaleString()} more being added</b> – reload in a minute.{/if}
 	</p>
@@ -216,19 +216,3 @@
 	empty="No titles match these filters."
 />
 
-<style>
-	.toggles { display: flex; gap: 20px; flex-wrap: wrap; }
-	.toolbar {
-		display: flex;
-		flex-direction: column;
-		gap: 14px;
-		padding-bottom: 22px;
-		margin-bottom: 26px;
-		border-bottom: 1px solid var(--border);
-	}
-	.row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-	.sorts { display: flex; flex-wrap: wrap; gap: 6px; }
-	.spacer { flex: 1; }
-	.error-box { margin-bottom: 20px; }
-	.hint { margin: -10px 0 20px; color: var(--muted); font-size: 12.5px; }
-</style>

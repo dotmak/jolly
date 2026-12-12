@@ -114,9 +114,9 @@
 	});
 </script>
 
-<div class="grid">
+<div class="grid grid-cols-[repeat(auto-fill,minmax(165px,1fr))] gap-x-4.5 gap-y-7 max-[600px]:grid-cols-[repeat(auto-fill,minmax(118px,1fr))] max-[600px]:gap-x-3 max-[600px]:gap-y-4.5">
 	{#each shown as item (item.type + item.id)}
-		<div class="cell" use:observe={item.imdb}>
+		<div class="flex min-w-0 animate-fade-up flex-col" use:observe={item.imdb}>
 			<PosterCard
 				{item}
 				avail={item.imdb ? availability.get(item.imdb) : undefined}
@@ -127,9 +127,9 @@
 	{/each}
 	{#if loading}
 		{#each Array(12) as _, i (i)}
-			<div class="ph">
-				<div class="skeleton poster"></div>
-				<div class="skeleton line"></div>
+			<div class="flex flex-col gap-2">
+				<div class="skeleton aspect-2/3 rounded-md"></div>
+				<div class="skeleton h-3.5 w-[70%] rounded-[4px]"></div>
 			</div>
 		{/each}
 	{/if}
@@ -147,39 +147,21 @@
 				: ''}.
 		{/if}
 		{#if hidden}
-			<div><button class="btn sm" onclick={() => (prefs.onlyAvailable = false)}>Show all</button></div>
+			<div><button class="btn sm mt-3" onclick={() => (prefs.onlyAvailable = false)}>Show all</button></div>
 		{/if}
 	</div>
 {:else if filtering && hidden > 0}
-	<p class="hint">
+	<p class="mt-6 text-center text-[13px] text-muted">
 		{hidden} hidden – {hidden - unchecked} not on FileList{unchecked ? `, ${unchecked} not checked yet` : ''}.
-		<button class="linkbtn" onclick={() => (prefs.onlyAvailable = false)}>Show all</button>
+		<button class="ml-1.5 text-accent hover:underline" onclick={() => (prefs.onlyAvailable = false)}>Show all</button>
 	</p>
 {/if}
 
 {#if hasMore}
-	<div bind:this={sentinel} class="more">
+	<div bind:this={sentinel} class="flex min-h-10 justify-center py-8">
 		{#if filtering || !loading}
 			<button class="btn" onclick={() => onmore?.()} disabled={loading}>Load more</button>
 		{/if}
 	</div>
 {/if}
 
-<style>
-	.grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
-		gap: 28px 18px;
-	}
-	@media (max-width: 600px) {
-		.grid { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 18px 12px; }
-	}
-	.cell { display: flex; flex-direction: column; min-width: 0; }
-	.ph { display: flex; flex-direction: column; gap: 8px; }
-	.ph .poster { aspect-ratio: 2 / 3; border-radius: var(--radius); }
-	.ph .line { height: 14px; width: 70%; border-radius: 4px; }
-	.more { display: flex; justify-content: center; padding: 32px 0; min-height: 40px; }
-	.hint { text-align: center; color: var(--muted); font-size: 13px; margin: 24px 0 0; }
-	.empty .btn { margin-top: 12px; }
-	.linkbtn { background: none; border: 0; padding: 0; margin-left: 6px; color: var(--accent); cursor: pointer; font: inherit; }
-</style>

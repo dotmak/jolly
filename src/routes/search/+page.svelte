@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { api } from '$lib/api';
-	import Icon from '$lib/components/Icon.svelte';
+	import { Search, X } from '@lucide/svelte';
+	import { slide } from 'svelte/transition';
 	import MediaGrid from '$lib/components/MediaGrid.svelte';
 	import TorrentList from '$lib/components/TorrentList.svelte';
 	import { app, updateRate } from '$lib/state/app.svelte';
@@ -76,10 +77,15 @@
 	</div>
 </div>
 
-<div class="searchbar">
-	<Icon name="search" size={18} />
+<div
+	class="mb-7 flex items-center gap-3 rounded-md border border-line-strong bg-elev pr-1.5 pl-4 text-muted transition-[border-color,box-shadow] focus-within:border-accent focus-within:shadow-[0_0_0_4px_var(--color-accent-soft)] focus-within:text-fg-2"
+>
+	<Search size={18} />
 	<!-- svelte-ignore a11y_autofocus -->
-	<input type="search" placeholder="Title of a movie or series…" bind:value={search.q} autofocus />
+	<input
+		type="search"
+		class="h-13! flex-1 border-0! bg-transparent! p-0! text-base text-fg"
+		placeholder="Title of a movie or series…" bind:value={search.q} autofocus />
 	{#if flOn}
 		<button class="btn" onclick={searchFileList} disabled={!search.q.trim() || flLoading} title="Raw name search on FileList (uses 1 API call)">
 			{#if flLoading}<span class="spinner"></span>{/if}
@@ -88,19 +94,19 @@
 	{/if}
 </div>
 
-{#if flError}<div class="error-box">{flError}</div>{/if}
+{#if flError}<div class="error-box mb-5">{flError}</div>{/if}
 
 {#if search.fl}
-	<section class="raw">
-		<div class="raw-head">
-			<h2>FileList results for “{search.flQuery}”</h2>
-			<button class="btn ghost sm" onclick={() => (search.fl = null)}><Icon name="x" size={14} /> Close</button>
+	<section class="mb-8 rounded-md border border-line bg-surface p-4.5" transition:slide={{ duration: 200 }}>
+		<div class="mb-3.5 flex items-center justify-between">
+			<h2 class="text-base font-bold">FileList results for “{search.flQuery}”</h2>
+			<button class="btn ghost sm" onclick={() => (search.fl = null)}><X size={14} /> Close</button>
 		</div>
 		<TorrentList torrents={search.fl.torrents} />
 	</section>
 {/if}
 
-{#if error}<div class="error-box">{error}</div>{/if}
+{#if error}<div class="error-box mb-5">{error}</div>{/if}
 
 {#if search.q.trim() || search.items.length}
 	<MediaGrid
@@ -115,28 +121,3 @@
 	<div class="empty">Start typing to search TMDB.</div>
 {/if}
 
-<style>
-	.searchbar {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		padding: 0 6px 0 16px;
-		margin-bottom: 28px;
-		border-radius: var(--radius);
-		border: 1px solid var(--border-strong);
-		background: var(--bg-elev);
-		color: var(--muted);
-	}
-	.searchbar:focus-within { border-color: var(--accent); }
-	.searchbar input { flex: 1; border: 0; background: transparent; height: 52px; font-size: 16px; padding: 0; }
-	.raw {
-		margin-bottom: 32px;
-		padding: 18px;
-		border-radius: var(--radius);
-		background: var(--surface);
-		border: 1px solid var(--border);
-	}
-	.raw-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
-	.raw-head h2 { margin: 0; font-size: 16px; }
-	.error-box { margin-bottom: 20px; }
-</style>

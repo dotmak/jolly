@@ -334,4 +334,8 @@ src/lib/state/       browser state (preferences, availability badges, follows, t
 src/lib/components/  UI components
 src/routes/api/      JSON endpoints – thin: check the input, call an action or service
 src/routes/          pages: Discover, Search, FileList new, Following, Downloads, Settings, Login
+src/app.css          Tailwind v4 setup: colour/radius tokens (@theme) and the few shared classes
+                     (btn, chip, seg, tag, spinner…). Everything else is Tailwind utilities in the markup.
 ```
+
+Icons come from [Lucide](https://lucide.dev) (`@lucide/svelte`), e.g. `import { Download } from '@lucide/svelte'`.

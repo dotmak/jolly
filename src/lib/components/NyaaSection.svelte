@@ -4,7 +4,7 @@
 	import { ago } from '$lib/format';
 	import { loadSettings, settings } from '$lib/state/settings.svelte';
 	import type { TitleDetails, TorrentInfo } from '$lib/types';
-	import Icon from './Icon.svelte';
+	import { Search } from '@lucide/svelte';
 	import TorrentList from './TorrentList.svelte';
 
 	let {
@@ -59,22 +59,22 @@
 </script>
 
 {#if settings.value?.nyaa.enabled}
-	<section class="nyaa" class:tabbed>
-		<div class="head">
-			{#if !tabbed}<h3>On nyaa.si {#if result}<span class="count">{result.torrents.length}</span>{/if}</h3>{/if}
-			{#if result}<span class="muted small">checked {ago(result.fetchedAt)}</span>{/if}
-			<span class="spacer"></span>
+	<section class={tabbed ? '' : 'mt-7'}>
+		<div class="mb-3.5 flex flex-wrap items-center gap-2.5">
+			{#if !tabbed}<h3 class="text-base font-bold">On nyaa.si {#if result}<span class="ml-1 text-[13px] font-medium text-muted">{result.torrents.length}</span>{/if}</h3>{/if}
+			{#if result}<span class="text-[12.5px] text-muted">checked {ago(result.fetchedAt)}</span>{/if}
+			<span class="flex-1"></span>
 			{#if started}
-				<form onsubmit={submit} class="q">
-					<input type="search" bind:value={query} placeholder="Search nyaa.si" aria-label="Search nyaa.si" />
-					<button class="btn sm" disabled={loading || !query.trim()}><Icon name="search" size={14} /> Search</button>
+				<form onsubmit={submit} class="flex gap-1.5">
+					<input type="search" class="h-7.5! w-60 max-w-[50vw] text-[12.5px]" bind:value={query} placeholder="Search nyaa.si" aria-label="Search nyaa.si" />
+					<button class="btn sm" disabled={loading || !query.trim()}><Search size={14} /> Search</button>
 				</form>
 			{:else}
-				<button class="btn sm" onclick={() => run()}><Icon name="search" size={14} /> Search nyaa.si</button>
+				<button class="btn sm" onclick={() => run()}><Search size={14} /> Search nyaa.si</button>
 			{/if}
 		</div>
 		{#if loading && !result}
-			<div class="searching"><span class="spinner"></span> Searching nyaa.si…</div>
+			<div class="flex items-center gap-2 py-3 text-muted"><span class="spinner"></span> Searching nyaa.si…</div>
 		{:else if error}
 			<div class="error-box">{error}</div>
 		{:else if result}
@@ -83,16 +83,3 @@
 	</section>
 {/if}
 
-<style>
-	.nyaa { margin-top: 28px; }
-	.nyaa.tabbed { margin-top: 0; }
-	.head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }
-	h3 { margin: 0; font-size: 16px; }
-	.count { color: var(--muted); font-weight: 500; font-size: 13px; margin-left: 4px; }
-	.muted { color: var(--muted); }
-	.small { font-size: 12.5px; }
-	.spacer { flex: 1; }
-	.q { display: flex; gap: 6px; }
-	.q input { height: 30px; font-size: 12.5px; width: 240px; max-width: 50vw; }
-	.searching { display: flex; gap: 8px; align-items: center; color: var(--muted); padding: 12px 0; }
-</style>

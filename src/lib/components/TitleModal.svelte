@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { fade, fly } from 'svelte/transition';
+	import { ExternalLink, RefreshCw, Search, X } from '@lucide/svelte';
 	import { page } from '$app/state';
 	import { api, isAbort } from '$lib/api';
 	import { ago, date } from '$lib/format';
@@ -14,7 +16,6 @@
 	import FollowPanel from './FollowPanel.svelte';
 	import NyaaSection from './NyaaSection.svelte';
 	import OwnedSeasons from './OwnedSeasons.svelte';
-	import Icon from './Icon.svelte';
 	import TorrentList from './TorrentList.svelte';
 
 	const sel = $derived(page.state.title);
@@ -203,6 +204,10 @@
 		}
 	}
 
+	const pad = 'px-7 pt-4 pb-7 max-[700px]:px-4 max-[700px]:pt-3.5 max-[700px]:pb-6';
+	const count = 'rounded-full bg-surface-2 px-2 py-px text-xs font-semibold text-fg-2';
+	const tabCount = 'text-[13px] font-medium text-muted';
+
 	function onkeydown(e: KeyboardEvent) {
 		if (e.key === 'Escape' && sel && !saveDialog.req) closeTitle();
 	}
@@ -211,39 +216,74 @@
 <svelte:window {onkeydown} />
 
 {#if sel}
-	<div class="overlay">
-		<button class="scrim" aria-label="Close" onclick={closeTitle}></button>
-		<div class="dialog" role="dialog" aria-modal="true" aria-label={details?.title ?? 'Title'} tabindex="-1" bind:this={dialog}>
-			<button class="close" aria-label="Close" onclick={closeTitle}><Icon name="x" size={18} /></button>
+	<div class="fixed inset-0 z-500 flex items-start justify-center overflow-y-auto px-4 py-[4vh] max-[700px]:p-0">
+		<button
+			class="fixed inset-0 cursor-default bg-[#04060a]/70 backdrop-blur-xs"
+			aria-label="Close"
+			onclick={closeTitle}
+			transition:fade={{ duration: 150 }}
+		></button>
+		<div
+			class="relative w-[min(1040px,100%)] overflow-hidden rounded-lg border border-line bg-bg shadow-[0_30px_80px_rgb(0_0_0/0.6)] outline-none max-[700px]:min-h-full max-[700px]:rounded-none"
+			role="dialog"
+			aria-modal="true"
+			aria-label={details?.title ?? 'Title'}
+			tabindex="-1"
+			bind:this={dialog}
+			transition:fly={{ y: 16, duration: 200 }}
+		>
+			<button
+				class="absolute top-3.5 right-3.5 z-2 grid size-9 place-items-center rounded-full bg-bg/70 transition-[background-color,rotate] duration-200 hover:rotate-90 hover:bg-surface-2"
+				aria-label="Close"
+				onclick={closeTitle}><X size={18} /></button
+			>
 
 			{#if detailsError}
-				<div class="pad"><div class="error-box">{detailsError}</div></div>
+				<div class={pad}><div class="error-box">{detailsError}</div></div>
 			{:else if !details}
-				<div class="hero loading"><div class="skeleton backdrop"></div></div>
-				<div class="pad"><div class="skeleton line"></div><div class="skeleton line short"></div></div>
+				<div class="relative min-h-75"><div class="skeleton absolute inset-0"></div></div>
+				<div class={pad}>
+					<div class="skeleton my-2.5 h-4 w-4/5 rounded-[4px]"></div>
+					<div class="skeleton my-2.5 h-4 w-[45%] rounded-[4px]"></div>
+				</div>
 			{:else}
 				{@const d = details}
-				<header class="hero" style={d.backdrop ? `--backdrop: url('${d.backdrop}')` : ''}>
-					<div class="hero-inner">
-						{#if d.poster}<img class="poster" src={d.poster} alt="" />{/if}
-						<div class="info">
-							<div class="kicker">
+				<header
+					class="relative min-h-65 bg-bg bg-cover bg-position-[center_20%] bg-no-repeat"
+					style={d.backdrop ? `background-image: url('${d.backdrop}')` : ''}
+				>
+					<div
+						class="absolute inset-0 bg-[linear-gradient(180deg,rgb(10_12_16/0.35)_0%,rgb(10_12_16/0.85)_60%,var(--color-bg)_100%),linear-gradient(90deg,rgb(10_12_16/0.8)_0%,transparent_70%)]"
+					></div>
+					<div class="relative flex animate-fade-up items-end gap-6 px-7 pt-22.5 pb-2 max-[700px]:gap-3.5 max-[700px]:px-4 max-[700px]:pt-17.5">
+						{#if d.poster}<img
+								class="aspect-2/3 w-37.5 shrink-0 rounded-md object-cover shadow-pop max-[700px]:w-24"
+								src={d.poster}
+								alt=""
+							/>{/if}
+						<div class="flex min-w-0 flex-col gap-2">
+							<div class="text-xs font-semibold tracking-[0.08em] text-fg-2 uppercase">
 								{d.type === 'tv' ? 'Series' : 'Movie'}
 								{#if d.status}· {d.status}{/if}
 								{#if d.networks.length}· {d.networks.slice(0, 2).join(', ')}{/if}
 							</div>
-							<h2>{d.title} {#if d.year}<span class="year">({d.year})</span>{/if}</h2>
-							<div class="facts">
-								{#if d.rating > 0}<span class="rating">★ {d.rating.toFixed(1)}</span>{/if}
+							<h2 class="text-[30px] leading-tight font-bold tracking-tight max-[700px]:text-[22px]">
+								{d.title}
+								{#if d.year}<span class="font-normal text-fg-2">({d.year})</span>{/if}
+							</h2>
+							<div class="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-[13.5px] text-fg-2">
+								{#if d.rating > 0}<span class="font-semibold text-[#fcd34d]">★ {d.rating.toFixed(1)}</span>{/if}
 								{#if d.runtime}<span>{d.runtime} min</span>{/if}
-								{#if d.type === 'tv' && d.seasons.length}<span>{d.seasons.length} season{d.seasons.length === 1 ? '' : 's'}</span>{/if}
+								{#if d.type === 'tv' && d.seasons.length}<span
+										>{d.seasons.length} season{d.seasons.length === 1 ? '' : 's'}</span
+									>{/if}
 								{#if d.genres.length}<span>{d.genres.slice(0, 3).join(' · ')}</span>{/if}
 								{#if d.inLibrary}<span class="tag blue">In Jellyfin</span>{/if}
 								{#if d.type === 'movie'}<OwnedSeasons {d} {owned} />{/if}
 							</div>
 							{#if d.type === 'tv'}<OwnedSeasons {d} {owned} />{/if}
 							{#if d.lastEpisode || d.nextEpisode}
-								<div class="episodes">
+								<div class="flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-fg-2 [&_b]:text-fg">
 									{#if d.lastEpisode}
 										<span>Latest: <b>S{d.lastEpisode.season}E{d.lastEpisode.episode}</b> {date(d.lastEpisode.airDate)}</span>
 									{/if}
@@ -253,9 +293,9 @@
 								</div>
 							{/if}
 							{#if d.providers.length}
-								<div class="providers">
+								<div class="flex gap-1.5">
 									{#each d.providers as p (p.id)}
-										{#if p.logo}<img src={p.logo} alt={p.name} title={p.name} />{/if}
+										{#if p.logo}<img class="size-7 rounded-sm" src={p.logo} alt={p.name} title={p.name} />{/if}
 									{/each}
 								</div>
 							{/if}
@@ -263,14 +303,18 @@
 					</div>
 				</header>
 
-				<div class="pad">
-					{#if d.tagline}<p class="tagline">{d.tagline}</p>{/if}
-					{#if d.overview}<p class="overview">{d.overview}</p>{/if}
-					<div class="links">
+				<div class={pad}>
+					{#if d.tagline}<p class="mb-1.5 text-fg-2 italic">{d.tagline}</p>{/if}
+					{#if d.overview}<p class="max-w-[75ch] leading-relaxed text-fg-2">{d.overview}</p>{/if}
+					<div class="mt-3 -ml-2.5 flex gap-1">
 						{#if d.imdb}
-							<a class="btn sm ghost" href="https://www.imdb.com/title/{d.imdb}/" target="_blank" rel="noreferrer">IMDb <Icon name="external" size={13} /></a>
+							<a class="btn sm ghost text-fg-2" href="https://www.imdb.com/title/{d.imdb}/" target="_blank" rel="noreferrer"
+								>IMDb <ExternalLink size={13} /></a
+							>
 						{/if}
-						<a class="btn sm ghost" href="https://www.themoviedb.org/{d.type}/{d.id}" target="_blank" rel="noreferrer">TMDB <Icon name="external" size={13} /></a>
+						<a class="btn sm ghost text-fg-2" href="https://www.themoviedb.org/{d.type}/{d.id}" target="_blank" rel="noreferrer"
+							>TMDB <ExternalLink size={13} /></a
+						>
 					</div>
 
 					{#if d.type === 'tv' && d.imdb && flOn && app.status?.configured.qbit && d.status !== 'Ended' && d.status !== 'Canceled'}
@@ -278,42 +322,63 @@
 					{/if}
 
 					{#if tabbed}
-						<div class="tabs" role="tablist" aria-label="Trackers">
-							<button role="tab" class="tab" class:active={tab === 'filelist'} aria-selected={tab === 'filelist'} onclick={() => pickTab('filelist')}>
-								FileList
-								{#if flLoading && !result}<span class="spinner"></span>{:else if result}<span class="count">{result.torrents.length}</span>{/if}
-							</button>
-							<button role="tab" class="tab" class:active={tab === 'nyaa'} aria-selected={tab === 'nyaa'} onclick={() => pickTab('nyaa')}>
-								nyaa.si
-								{#if nyaaCount !== null}<span class="count">{nyaaCount}</span>{/if}
-							</button>
+						<div class="mt-7 mb-4 flex gap-1 border-b border-line" role="tablist" aria-label="Trackers">
+							{#each [{ id: 'filelist', label: 'FileList' }, { id: 'nyaa', label: 'nyaa.si' }] as const as t (t.id)}
+								<button
+									role="tab"
+									class={[
+										'-mb-px inline-flex items-center gap-2 rounded-t-[6px] border-b-2 px-4 py-2.5 text-[15px] font-semibold transition-colors focus-visible:-outline-offset-2',
+										tab === t.id ? 'border-accent text-fg' : 'border-transparent text-muted hover:text-fg'
+									]}
+									aria-selected={tab === t.id}
+									onclick={() => pickTab(t.id)}
+								>
+									{t.label}
+									{#if t.id === 'filelist'}
+										{#if flLoading && !result}<span class="spinner"></span>{:else if result}<span class={tabCount}
+												>{result.torrents.length}</span
+											>{/if}
+									{:else if nyaaCount !== null}<span class={tabCount}>{nyaaCount}</span>{/if}
+								</button>
+							{/each}
 						</div>
 					{/if}
 
-					<section class="fl" hidden={tabbed && tab !== 'filelist'}>
-						<div class="fl-head">
-							{#if !tabbed}<h3>On FileList {#if result}<span class="count">{result.torrents.length}</span>{/if}</h3>{/if}
+					<section class={tabbed ? '' : 'mt-6.5'} hidden={tabbed && tab !== 'filelist'}>
+						<div class="mb-3.5 flex items-center gap-3">
+							{#if !tabbed}<h3 class="flex items-center gap-2 text-[17px] font-bold">
+									On FileList {#if result}<span class={count}>{result.torrents.length}</span>{/if}
+								</h3>{/if}
 							{#if result}
-								<span class="muted small">
+								<span class="text-[12.5px] text-muted">
 									{result.cached ? `cached ${ago(result.fetchedAt)}` : 'just checked'}{result.stale ? ' (stale)' : ''}
 								</span>
 							{/if}
-							<span class="spacer"></span>
+							<span class="flex-1"></span>
 							{#if flOn && result}
-								<button class="btn sm" onclick={() => loadTorrents({ refresh: true })} disabled={flLoading} title="Search FileList again (uses 1 API call)">
-									<Icon name="refresh" size={14} /> Refresh
+								<button
+									class="group btn sm"
+									onclick={() => loadTorrents({ refresh: true })}
+									disabled={flLoading}
+									title="Search FileList again (uses 1 API call)"
+								>
+									<RefreshCw size={14} class={flLoading ? 'animate-spin' : 'transition-transform duration-500 group-hover:rotate-180'} /> Refresh
 								</button>
 							{/if}
 						</div>
 
 						{#if !flOn}
-							<div class="notice">Set <code>FILELIST_USERNAME</code> and <code>FILELIST_PASSKEY</code> to search FileList.</div>
+							<div class="rounded-sm border border-dashed border-line-strong bg-elev p-3.5 text-fg-2">
+								Set <code>FILELIST_USERNAME</code> and <code>FILELIST_PASSKEY</code> to search FileList.
+							</div>
 						{:else if flLoading && !result}
-							<div class="searching"><span class="spinner"></span> Searching FileList…</div>
+							<div class="flex items-center gap-2.5 py-4.5 text-fg-2"><span class="spinner"></span> Searching FileList…</div>
 						{:else if flError}
 							<div class="error-box">{flError}</div>
 						{:else if result}
-							{#if !d.imdb}<p class="muted small">No IMDb id for this title – results are a name search and may include other titles.</p>{/if}
+							{#if !d.imdb}<p class="text-[12.5px] text-muted">
+									No IMDb id for this title – results are a name search and may include other titles.
+								</p>{/if}
 							<TorrentList
 								torrents={result.torrents}
 								mediaType={d.type}
@@ -325,21 +390,22 @@
 								{seasonLoading}
 							/>
 							{#if d.imdb && (!result.torrents.length || nameSearched)}
-								<form class="byname" onsubmit={searchByName}>
-									<span class="muted small">Some uploads aren't tagged with an IMDb id. Search FileList by name:</span>
-									<div class="byname-row">
+								<form class="mt-3 flex flex-col gap-2" onsubmit={searchByName}>
+									<span class="text-[12.5px] text-muted">Some uploads aren't tagged with an IMDb id. Search FileList by name:</span>
+									<div class="flex gap-2">
 										<input
 											type="search"
+											class="h-8! max-w-105 min-w-0 flex-1 text-[13px]"
 											bind:value={nameQuery}
 											placeholder="Name to search on FileList"
 											aria-label="Name to search on FileList"
 										/>
 										<button class="btn sm" disabled={nameLoading || !nameQuery.trim()}>
-											{#if nameLoading}<span class="spinner"></span>{:else}<Icon name="search" size={14} />{/if}
+											{#if nameLoading}<span class="spinner"></span>{:else}<Search size={14} />{/if}
 											Search
 										</button>
 									</div>
-									<span class="muted small">Uses 1 API call; results may include other titles.</span>
+									<span class="text-[12.5px] text-muted">Uses 1 API call; results may include other titles.</span>
 								</form>
 							{/if}
 						{/if}
@@ -354,154 +420,3 @@
 		</div>
 	</div>
 {/if}
-
-<style>
-	.overlay {
-		position: fixed;
-		inset: 0;
-		z-index: 500;
-		display: flex;
-		justify-content: center;
-		align-items: flex-start;
-		padding: 4vh 16px;
-		overflow-y: auto;
-	}
-	.scrim {
-		position: fixed;
-		inset: 0;
-		border: 0;
-		background: rgba(4, 6, 10, 0.72);
-		backdrop-filter: blur(4px);
-		cursor: default;
-		animation: fade 0.15s ease-out;
-	}
-	.dialog {
-		position: relative;
-		width: min(1040px, 100%);
-		background: var(--bg);
-		border: 1px solid var(--border);
-		border-radius: var(--radius-lg);
-		box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
-		overflow: hidden;
-		outline: none;
-		animation: rise 0.18s ease-out;
-	}
-	.close {
-		position: absolute;
-		top: 14px;
-		right: 14px;
-		z-index: 2;
-		width: 36px;
-		height: 36px;
-		display: grid;
-		place-items: center;
-		border-radius: 50%;
-		border: 0;
-		background: rgba(10, 12, 16, 0.7);
-		cursor: pointer;
-	}
-	.close:hover { background: var(--surface-2); }
-
-	.hero {
-		position: relative;
-		background-color: var(--bg);
-		background-image: var(--backdrop, none);
-		background-position: center 20%;
-		background-size: cover;
-		background-repeat: no-repeat;
-		min-height: 260px;
-	}
-	.hero::before {
-		content: '';
-		position: absolute;
-		inset: 0;
-		background: linear-gradient(180deg, rgba(10, 12, 16, 0.35) 0%, rgba(10, 12, 16, 0.85) 60%, var(--bg) 100%),
-			linear-gradient(90deg, rgba(10, 12, 16, 0.8) 0%, transparent 70%);
-	}
-	.hero.loading { min-height: 300px; }
-	.hero .backdrop { position: absolute; inset: 0; }
-	.hero-inner {
-		position: relative;
-		display: flex;
-		gap: 24px;
-		align-items: flex-end;
-		padding: 90px 28px 8px;
-	}
-	.poster {
-		width: 150px;
-		aspect-ratio: 2 / 3;
-		object-fit: cover;
-		border-radius: var(--radius);
-		box-shadow: var(--shadow);
-		flex-shrink: 0;
-	}
-	.info { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-	.kicker { color: var(--text-2); font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; font-weight: 600; }
-	h2 { margin: 0; font-size: 30px; line-height: 1.15; letter-spacing: -0.01em; }
-	.year { color: var(--text-2); font-weight: 400; }
-	.facts { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--text-2); font-size: 13.5px; align-items: center; }
-	.rating { color: #fcd34d; font-weight: 600; }
-	.episodes { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--text-2); font-size: 13px; }
-	.episodes b { color: var(--text); }
-	.providers { display: flex; gap: 6px; }
-	.providers img { width: 28px; height: 28px; border-radius: 7px; }
-
-	.pad { padding: 16px 28px 28px; }
-	.tagline { margin: 0 0 6px; color: var(--text-2); font-style: italic; }
-	.overview { margin: 0; color: var(--text-2); max-width: 75ch; line-height: 1.6; }
-	.links { display: flex; gap: 4px; margin: 12px 0 0 -10px; }
-	.links a { color: var(--text-2); }
-
-	.fl { margin-top: 26px; }
-	.tabs + .fl { margin-top: 0; }
-	[hidden] { display: none !important; }
-	.fl-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
-	h3 { margin: 0; font-size: 17px; display: flex; align-items: center; gap: 8px; }
-	.count { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); }
-	.spacer { flex: 1; }
-	.small { font-size: 12.5px; }
-	.tabs {
-		display: flex;
-		gap: 4px;
-		margin: 28px 0 16px;
-		border-bottom: 1px solid var(--border);
-	}
-	.tab {
-		display: inline-flex;
-		align-items: center;
-		gap: 8px;
-		padding: 10px 16px;
-		margin-bottom: -1px;
-		background: none;
-		border: 0;
-		border-bottom: 2px solid transparent;
-		color: var(--muted);
-		font: inherit;
-		font-size: 15px;
-		font-weight: 600;
-		cursor: pointer;
-	}
-	.tab:hover { color: var(--text); }
-	.tab.active { color: var(--text); border-bottom-color: var(--accent); }
-	.tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 6px 6px 0 0; }
-	.tab .count { color: var(--muted); font-weight: 500; font-size: 13px; }
-	.byname { display: flex; flex-direction: column; gap: 8px; margin: 12px 0 0; }
-	.byname-row { display: flex; gap: 8px; }
-	.byname-row input { flex: 1; min-width: 0; max-width: 420px; height: 32px; font-size: 13px; }
-	.searching { display: flex; gap: 10px; align-items: center; color: var(--text-2); padding: 18px 0; }
-	.notice { padding: 14px; background: var(--bg-elev); border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); color: var(--text-2); }
-	.skeleton.line { height: 16px; border-radius: 4px; margin: 10px 0; width: 80%; }
-	.skeleton.line.short { width: 45%; }
-
-	@keyframes fade { from { opacity: 0; } }
-	@keyframes rise { from { opacity: 0; transform: translateY(12px); } }
-
-	@media (max-width: 700px) {
-		.overlay { padding: 0; }
-		.dialog { border-radius: 0; min-height: 100%; }
-		.hero-inner { padding: 70px 16px 8px; gap: 14px; }
-		.poster { width: 96px; }
-		h2 { font-size: 22px; }
-		.pad { padding: 14px 16px 24px; }
-	}
-</style>

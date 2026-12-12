@@ -8,103 +8,47 @@
 		checking = false,
 		onopen
 	}: { item: MediaItem; avail?: Availability; checking?: boolean; onopen: () => void } = $props();
+
+	let loaded = $state(false);
 </script>
 
-<button class="card" class:dim={avail?.state === 'no'} onclick={onopen} title={item.title}>
-	<div class="poster">
+<button class="group flex min-w-0 flex-col gap-2 text-left" onclick={onopen} title={item.title}>
+	<div
+		class="relative aspect-2/3 overflow-hidden rounded-md bg-surface shadow-[0_0_0_1px_var(--color-line)] transition-[translate,box-shadow] duration-200 ease-out group-hover:-translate-y-1 group-hover:shadow-[0_0_0_2px_var(--color-accent),var(--shadow-pop)] group-focus-visible:-translate-y-1 group-focus-visible:shadow-[0_0_0_2px_var(--color-accent),var(--shadow-pop)]"
+	>
 		{#if item.poster}
-			<img src={item.poster} alt="" loading="lazy" />
+			<img
+				src={item.poster}
+				alt=""
+				loading="lazy"
+				onload={() => (loaded = true)}
+				class={[
+					'size-full object-cover transition-[opacity,scale,filter] duration-500 group-hover:scale-[1.04]',
+					loaded ? 'opacity-100' : 'opacity-0',
+					avail?.state === 'no' && 'brightness-70 saturate-40'
+				]}
+			/>
 		{:else}
-			<div class="noposter">{item.title}</div>
+			<div
+				class="grid h-full place-items-center bg-linear-160 from-surface-2 to-surface p-3 text-center font-semibold text-muted"
+			>
+				{item.title}
+			</div>
 		{/if}
-		<div class="badges">
+		<div class="absolute inset-x-2 top-2 flex flex-wrap gap-1">
 			<AvailabilityBadge {avail} {checking} />
-			{#if item.inLibrary}<span class="lib" title="Already in your Jellyfin library">In library</span>{/if}
+			{#if item.inLibrary}<span
+					class="inline-flex h-5.5 items-center rounded-[6px] bg-blue/90 px-1.75 text-[11px] font-bold text-[#06142b]"
+					title="Already in your Jellyfin library">In library</span
+				>{/if}
 		</div>
-		{#if item.rating > 0}<span class="rating">★ {item.rating.toFixed(1)}</span>{/if}
+		{#if item.rating > 0}<span
+				class="absolute right-2 bottom-2 rounded-[6px] bg-bg/75 px-1.75 py-0.5 text-[11.5px] font-semibold text-[#fcd34d] backdrop-blur-sm"
+				>★ {item.rating.toFixed(1)}</span
+			>{/if}
 	</div>
-	<div class="meta">
-		<span class="title">{item.title}</span>
-		<span class="sub">{item.year ?? '—'} · {item.type === 'tv' ? 'Series' : 'Movie'}</span>
+	<div class="flex min-w-0 flex-col px-0.5">
+		<span class="truncate font-semibold">{item.title}</span>
+		<span class="text-[12.5px] text-muted">{item.year ?? '—'} · {item.type === 'tv' ? 'Series' : 'Movie'}</span>
 	</div>
 </button>
-
-<style>
-	.card {
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
-		padding: 0;
-		border: 0;
-		background: none;
-		text-align: left;
-		cursor: pointer;
-		min-width: 0;
-	}
-	.poster {
-		position: relative;
-		aspect-ratio: 2 / 3;
-		border-radius: var(--radius);
-		overflow: hidden;
-		background: var(--surface);
-		box-shadow: 0 0 0 1px var(--border);
-		transition: transform 0.2s ease, box-shadow 0.2s ease;
-	}
-	.card:hover .poster,
-	.card:focus-visible .poster {
-		transform: translateY(-4px);
-		box-shadow: 0 0 0 2px var(--accent), var(--shadow);
-	}
-	.card.dim .poster img { filter: saturate(0.4) brightness(0.7); }
-	img { width: 100%; height: 100%; object-fit: cover; }
-	.noposter {
-		display: grid;
-		place-items: center;
-		height: 100%;
-		padding: 12px;
-		text-align: center;
-		color: var(--muted);
-		font-weight: 600;
-		background: linear-gradient(160deg, var(--surface-2), var(--surface));
-	}
-	.badges {
-		position: absolute;
-		top: 8px;
-		left: 8px;
-		right: 8px;
-		display: flex;
-		flex-wrap: wrap;
-		gap: 4px;
-	}
-	.lib {
-		height: 22px;
-		display: inline-flex;
-		align-items: center;
-		padding: 0 7px;
-		border-radius: 6px;
-		background: rgba(96, 165, 250, 0.92);
-		color: #06142b;
-		font-size: 11px;
-		font-weight: 700;
-	}
-	.rating {
-		position: absolute;
-		right: 8px;
-		bottom: 8px;
-		padding: 2px 7px;
-		border-radius: 6px;
-		background: rgba(10, 12, 16, 0.75);
-		backdrop-filter: blur(6px);
-		font-size: 11.5px;
-		font-weight: 600;
-		color: #fcd34d;
-	}
-	.meta { display: flex; flex-direction: column; min-width: 0; padding: 0 2px; }
-	.title {
-		font-weight: 600;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	.sub { color: var(--muted); font-size: 12.5px; }
-</style>

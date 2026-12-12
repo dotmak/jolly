@@ -14,46 +14,18 @@
 	} = $props();
 </script>
 
-<label class="switch" class:disabled {title}>
-	<input type="checkbox" bind:checked {disabled} onchange={() => onchange?.(checked)} />
-	<span class="track"><span class="thumb"></span></span>
-	<span class="label">{label}</span>
+<label
+	class={[
+		'inline-flex items-center gap-2 text-[13px] whitespace-nowrap text-fg-2 select-none',
+		disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'
+	]}
+	{title}
+>
+	<input type="checkbox" class="peer sr-only" bind:checked {disabled} onchange={() => onchange?.(checked)} />
+	<span
+		class="relative h-4.5 w-8 rounded-full border border-line-strong bg-surface-2 transition-colors peer-checked:border-transparent peer-checked:bg-accent-2 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent peer-checked:*:translate-x-3.5 peer-checked:*:bg-white"
+		><span class="absolute top-0.5 left-0.5 size-3 rounded-full bg-fg-2 transition-[translate,background-color] duration-200 ease-out"
+		></span></span
+	>
+	<span class="peer-checked:text-fg">{label}</span>
 </label>
-
-<style>
-	.switch {
-		display: inline-flex;
-		align-items: center;
-		gap: 8px;
-		cursor: pointer;
-		user-select: none;
-		color: var(--text-2);
-		font-size: 13px;
-		white-space: nowrap;
-	}
-	.switch.disabled { opacity: 0.5; cursor: not-allowed; }
-	input { position: absolute; opacity: 0; pointer-events: none; }
-	.track {
-		width: 32px;
-		height: 18px;
-		border-radius: 999px;
-		background: var(--surface-2);
-		border: 1px solid var(--border-strong);
-		position: relative;
-		transition: background 0.15s;
-	}
-	.thumb {
-		position: absolute;
-		top: 2px;
-		left: 2px;
-		width: 12px;
-		height: 12px;
-		border-radius: 50%;
-		background: var(--text-2);
-		transition: transform 0.15s, background 0.15s;
-	}
-	input:checked + .track { background: var(--accent-2); border-color: transparent; }
-	input:checked + .track .thumb { transform: translateX(14px); background: white; }
-	input:focus-visible + .track { outline: 2px solid var(--accent); outline-offset: 2px; }
-	input:checked ~ .label { color: var(--text); }
-</style>

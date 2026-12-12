@@ -1,12 +1,13 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { fade, scale } from 'svelte/transition';
+	import { ChevronRight, Download, Folder, X } from '@lucide/svelte';
 	import { addTorrents } from '$lib/actions/downloads';
 	import { api } from '$lib/api';
 	import { bytes } from '$lib/format';
 	import { finishSave, lastSent, saveDialog, type SaveOutcome } from '$lib/state/save.svelte';
 	import { toast } from '$lib/state/toast.svelte';
 	import type { BrowseResult } from '$lib/types';
-	import Icon from './Icon.svelte';
 
 	type Choice = 'existing' | 'new' | 'here';
 
@@ -128,98 +129,135 @@
 			confirm();
 		}
 	}
+
+	const torrentRow = 'flex min-w-0 items-baseline gap-3 font-mono text-xs text-fg-2';
 </script>
 
 {#if req}
-	<div class="layer">
-		<button class="scrim" aria-label="Cancel" onclick={close}></button>
+	<div class="fixed inset-0 z-700 grid place-items-center p-4">
+		<button
+			class="fixed inset-0 cursor-default bg-[#04060a]/60"
+			aria-label="Cancel"
+			onclick={close}
+			transition:fade={{ duration: 150 }}
+		></button>
 		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 		<div
-			class="dlg"
+			class="relative flex max-h-[calc((100vh-32px)/var(--zoom,1))] w-[min(600px,100%)] flex-col gap-3.5 rounded-lg border border-line-strong bg-surface p-5 shadow-[0_30px_80px_rgb(0_0_0/0.6)] outline-none"
 			role="dialog"
 			aria-modal="true"
 			aria-label="Choose download location"
 			tabindex="-1"
 			bind:this={el}
 			{onkeydown}
+			transition:scale={{ start: 0.96, duration: 160 }}
 		>
-			<header>
-				<h3>{req.pickOnly ? 'Save new episodes to…' : 'Download to…'}</h3>
-				<button class="x" aria-label="Cancel" onclick={close}><Icon name="x" size={16} /></button>
+			<header class="flex items-center justify-between">
+				<h3 class="text-[17px] font-bold">{req.pickOnly ? 'Save new episodes to…' : 'Download to…'}</h3>
+				<button
+					class="grid size-7.5 place-items-center rounded-full text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg"
+					aria-label="Cancel"
+					onclick={close}><X size={16} /></button
+				>
 			</header>
 			{#if req.pickOnly}
-				<div class="torrent">
-					<span class="tname">New episodes of <b>{req.pickOnly.title}</b> will be saved here</span>
+				<div class={torrentRow}>
+					<span class="min-w-0 flex-1 truncate">New episodes of <b>{req.pickOnly.title}</b> will be saved here</span>
 				</div>
 			{:else if req.torrents.length === 1}
-				<div class="torrent" title={req.torrents[0].name}>
-					<span class="tname">{req.torrents[0].name}</span>
-					<span class="size">{bytes(req.torrents[0].size)}</span>
+				<div class={torrentRow} title={req.torrents[0].name}>
+					<span class="min-w-0 flex-1 truncate">{req.torrents[0].name}</span>
+					<span class="shrink-0 text-muted">{bytes(req.torrents[0].size)}</span>
 				</div>
 			{:else}
-				<div class="torrent" title={req.torrents.map((t) => t.name).join('\n')}>
-					<span class="tname">{req.torrents.length} torrents · {req.torrents[0].name}…</span>
-					<span class="size">{bytes(req.torrents.reduce((s, t) => s + t.size, 0))}</span>
+				<div class={torrentRow} title={req.torrents.map((t) => t.name).join('\n')}>
+					<span class="min-w-0 flex-1 truncate">{req.torrents.length} torrents · {req.torrents[0].name}…</span>
+					<span class="shrink-0 text-muted">{bytes(req.torrents.reduce((s, t) => s + t.size, 0))}</span>
 				</div>
 			{/if}
 
-			<nav class="crumbs" aria-label="Folder path">
+			<nav class="flex min-h-7.5 flex-wrap items-center gap-0.5" aria-label="Folder path">
 				{#each browse?.crumbs ?? [] as c, i (c.path)}
-					{#if i > 0}<span class="sep">›</span>{/if}
-					<button class:current={c.path === browse?.path} onclick={() => go(c.path)}>{c.name}</button>
+					{#if i > 0}<ChevronRight size={14} class="text-muted" />{/if}
+					<button
+						class={[
+							'rounded-[6px] px-2 py-1 font-medium transition-colors hover:bg-surface-2 hover:text-fg',
+							c.path === browse?.path ? 'bg-surface-2 text-fg' : 'text-fg-2'
+						]}
+						onclick={() => go(c.path)}>{c.name}</button
+					>
 				{/each}
-				{#if loading}<span class="spinner"></span>{/if}
+				{#if loading}<span class="spinner ml-2 text-muted"></span>{/if}
 			</nav>
 
-			<div class="folders">
+			<div class="flex max-h-70 min-h-30 flex-col gap-0.5 overflow-y-auto rounded-sm border border-line bg-elev p-1">
 				{#if error}
 					<div class="error-box">{error}</div>
 				{:else if browse && !browse.folders.length}
-					<div class="none">No sub-folders here</div>
+					<div class="p-7.5 text-center text-muted">No sub-folders here</div>
 				{:else if browse}
 					{#each browse.folders as f (f.path)}
-						<button class="folder" class:match={browse.match?.path === f.path} onclick={() => go(f.path)}>
-							<Icon name="folder" size={15} />
-							<span class="fname">{f.name}</span>
-							{#if browse.match?.path === f.path}<span class="tag green">this title</span>{/if}
+						{@const match = browse.match?.path === f.path}
+						<button
+							class={[
+								'flex items-center gap-2.5 rounded-[6px] px-2.5 py-2 text-left text-fg transition-colors',
+								match ? 'bg-green-soft' : 'hover:bg-surface-2'
+							]}
+							onclick={() => go(f.path)}
+						>
+							<Folder size={15} class="shrink-0 text-amber" />
+							<span class="min-w-0 flex-1 truncate">{f.name}</span>
+							{#if match}<span class="tag green">this title</span>{/if}
 						</button>
 					{/each}
 				{:else}
-					{#each Array(5) as _, i (i)}<div class="skeleton row"></div>{/each}
+					{#each Array(5) as _, i (i)}<div class="skeleton my-px h-8.5 rounded-[6px]"></div>{/each}
 				{/if}
 			</div>
 
 			{#if browse}
-				<div class="sub" role="radiogroup" aria-label="Sub-folder">
+				<div
+					class="flex flex-col gap-2 [&_b]:font-semibold [&_b]:text-fg [&_label]:flex [&_label]:cursor-pointer [&_label]:items-center [&_label]:gap-2.5 [&_label]:text-fg-2"
+					role="radiogroup"
+					aria-label="Sub-folder"
+				>
 					{#if browse.match}
 						<label>
-							<input type="radio" bind:group={choice} value="existing" />
+							<input type="radio" class="accent-accent" bind:group={choice} value="existing" />
 							<span>Into existing folder <b>{browse.match.name}</b></span>
 						</label>
 					{/if}
-					<label class="newrow">
-						<input type="radio" bind:group={choice} value="new" />
+					<label>
+						<input type="radio" class="accent-accent" bind:group={choice} value="new" />
 						<span>New folder</span>
-						<input type="text" bind:value={newName} onfocus={() => (choice = 'new')} placeholder="Folder name" />
+						<input
+							type="text"
+							class="h-8! min-w-0 flex-1 text-[13px]"
+							bind:value={newName}
+							onfocus={() => (choice = 'new')}
+							placeholder="Folder name"
+						/>
 					</label>
 					<label>
-						<input type="radio" bind:group={choice} value="here" />
+						<input type="radio" class="accent-accent" bind:group={choice} value="here" />
 						<span>Directly in <b>{browse.crumbs[browse.crumbs.length - 1]?.name}</b></span>
 					</label>
 				</div>
-				<div class="preview"><span>Saves to</span><code title={preview}>{preview}</code></div>
+				<div class="flex min-w-0 items-center gap-2.5 rounded-sm bg-elev px-3 py-2.5 text-[12.5px] text-muted">
+					<span>Saves to</span><code class="truncate bg-transparent! p-0! text-fg" title={preview}>{preview}</code>
+				</div>
 			{/if}
 
 			{#if submitError}<div class="error-box">{submitError}</div>{/if}
 
-			<footer>
+			<footer class="flex justify-end gap-2">
 				<button class="btn ghost" onclick={close} disabled={submitting}>Cancel</button>
 				<button
 					class="btn primary"
 					onclick={confirm}
 					disabled={!browse || submitting || (choice === 'new' && !newName.trim())}
 				>
-					{#if submitting}<span class="spinner"></span>{:else}<Icon name="download" size={15} />{/if}
+					{#if submitting}<span class="spinner"></span>{:else}<Download size={15} />{/if}
 					{#if req.pickOnly}
 						Use this folder
 					{:else if submitting && req.torrents.length > 1}
@@ -232,127 +270,3 @@
 		</div>
 	</div>
 {/if}
-
-<style>
-	.layer {
-		position: fixed;
-		inset: 0;
-		z-index: 700;
-		display: grid;
-		place-items: center;
-		padding: 16px;
-	}
-	.scrim {
-		position: fixed;
-		inset: 0;
-		border: 0;
-		background: rgba(4, 6, 10, 0.6);
-		cursor: default;
-	}
-	.dlg {
-		position: relative;
-		width: min(600px, 100%);
-		max-height: calc((100vh - 32px) / var(--zoom, 1));
-		display: flex;
-		flex-direction: column;
-		gap: 14px;
-		padding: 20px;
-		border-radius: var(--radius-lg);
-		background: var(--surface);
-		border: 1px solid var(--border-strong);
-		box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
-		outline: none;
-		animation: pop 0.15s ease-out;
-	}
-	header { display: flex; align-items: center; justify-content: space-between; }
-	h3 { margin: 0; font-size: 17px; }
-	.x {
-		width: 30px;
-		height: 30px;
-		display: grid;
-		place-items: center;
-		border: 0;
-		border-radius: 50%;
-		background: transparent;
-		cursor: pointer;
-		color: var(--text-2);
-	}
-	.x:hover { background: var(--surface-2); color: var(--text); }
-	.torrent {
-		display: flex;
-		gap: 12px;
-		align-items: baseline;
-		font-family: var(--mono);
-		font-size: 12px;
-		color: var(--text-2);
-		min-width: 0;
-	}
-	.tname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-	.size { color: var(--muted); flex-shrink: 0; }
-
-	.crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; min-height: 30px; }
-	.crumbs button {
-		border: 0;
-		background: transparent;
-		padding: 4px 8px;
-		border-radius: 6px;
-		color: var(--text-2);
-		cursor: pointer;
-		font-weight: 500;
-	}
-	.crumbs button:hover { background: var(--surface-2); color: var(--text); }
-	.crumbs button.current { color: var(--text); background: var(--surface-2); }
-	.sep { color: var(--muted); }
-	.crumbs .spinner { margin-left: 8px; color: var(--muted); }
-
-	.folders {
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-		min-height: 120px;
-		max-height: 280px;
-		overflow-y: auto;
-		padding: 4px;
-		border-radius: var(--radius-sm);
-		background: var(--bg-elev);
-		border: 1px solid var(--border);
-	}
-	.folder {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		padding: 8px 10px;
-		border: 0;
-		border-radius: 6px;
-		background: transparent;
-		color: var(--text);
-		text-align: left;
-		cursor: pointer;
-	}
-	.folder:hover { background: var(--surface-2); }
-	.folder :global(svg) { color: var(--amber); flex-shrink: 0; }
-	.folder.match { background: var(--green-soft); }
-	.fname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-	.none { padding: 30px; text-align: center; color: var(--muted); }
-	.skeleton.row { height: 34px; border-radius: 6px; margin: 1px 0; }
-
-	.sub { display: flex; flex-direction: column; gap: 8px; }
-	.sub label { display: flex; align-items: center; gap: 10px; color: var(--text-2); cursor: pointer; }
-	.sub label b { color: var(--text); font-weight: 600; }
-	.sub input[type='radio'] { accent-color: var(--accent); margin: 0; }
-	.newrow input[type='text'] { flex: 1; min-width: 0; height: 32px; font-size: 13px; }
-	.preview {
-		display: flex;
-		gap: 10px;
-		align-items: center;
-		padding: 10px 12px;
-		border-radius: var(--radius-sm);
-		background: var(--bg-elev);
-		font-size: 12.5px;
-		color: var(--muted);
-		min-width: 0;
-	}
-	.preview code { background: none; padding: 0; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-	footer { display: flex; justify-content: flex-end; gap: 8px; }
-	@keyframes pop { from { opacity: 0; transform: scale(0.97); } }
-</style>

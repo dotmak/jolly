@@ -30,7 +30,8 @@
 		SeriesPlan,
 		TorrentInfo
 	} from '$lib/types';
-	import Icon from './Icon.svelte';
+	import { Check, Download, Star } from '@lucide/svelte';
+	import { slide } from 'svelte/transition';
 
 	type SortMode = 'best' | 'episode' | 'seeders' | 'newest' | 'size';
 
@@ -309,24 +310,29 @@
 	}
 
 	const RES_ORDER = (Object.keys(RES_RANK) as Resolution[]).sort((a, b) => RES_RANK[b] - RES_RANK[a]);
+
+	const groupRow = 'flex items-center justify-between gap-3 rounded-sm border py-2 pr-2.5 pl-3';
+	const highlight = 'border-accent/55 bg-linear-90 from-accent-soft to-elev to-60%';
+	const dashed = 'border-dashed border-line-strong bg-elev';
+	const count = 'ml-0.5 text-[11px] text-muted in-[.active]:text-fg-2';
 </script>
 
 {#if !compact && plans.length}
-	<div class="airing series">
-		<h4 class="ahead">Whole series</h4>
+	<div class="mb-4 flex flex-col gap-1.5">
+		<h4 class="mb-0.5 text-xs font-semibold tracking-wide text-muted uppercase">Whole series</h4>
 		{#each plans as p (planKey(p))}
 			{@const left = p.torrents.filter((t) => !isSent(t))}
 			{@const key = `series:${planKey(p)}`}
 			{@const size = left.reduce((s, t) => s + t.size, 0)}
 			{@const todo = leftSeasons(p)}
-			<div class="agroup" class:pref={p.resolution === preferred || !p.resolution}>
-				<div class="ainfo">
+			<div class={[groupRow, p.resolution === preferred || !p.resolution ? highlight : dashed]}>
+				<div class="flex min-w-0 flex-wrap items-center gap-1.5 text-[12.5px]">
 					<span class="tag accent">{planName(p)}</span>
-					<span class="eps">{describePlan(p)}</span>
+					<span class="ml-1 font-medium text-fg">{describePlan(p)}</span>
 					{#if p.airing.length}<span class="tag blue">{seasonRanges(p.airing)} airing</span>{/if}
 					{#if p.have.length}<span class="tag green" title="Already downloaded – skipped">✓ have {seasonRanges(p.have)}</span>{/if}
 					{#if p.missing.length}
-						<span class="range" title={p.resolution ? `No ${p.resolution} release on FileList for these seasons` : 'Not on FileList in any quality'}>
+						<span class="font-mono text-[11.5px] text-muted" title={p.resolution ? `No ${p.resolution} release on FileList for these seasons` : 'Not on FileList in any quality'}>
 							{p.resolution ? `no ${p.resolution} for` : 'not available:'} {seasonRanges(p.missing)}
 						</span>
 					{/if}
@@ -334,7 +340,7 @@
 				{#if bulkKey === key}
 					<button class="btn sm" disabled><span class="spinner"></span> Sending {bulkDone + 1}/{left.length + bulkDone}</button>
 				{:else if !left.length}
-					<button class="btn sm success" disabled><Icon name="check" size={14} /> All sent</button>
+					<button class="btn sm success" disabled><Check size={14} /> All sent</button>
 				{:else}
 					<button
 						class="btn sm primary"
@@ -344,18 +350,18 @@
 							? `${left.length} torrent${left.length === 1 ? '' : 's'}: season packs where available, otherwise the best release of each episode`
 							: 'qBittorrent is not configured'}
 					>
-						<Icon name="download" size={14} />
+						<Download size={14} />
 						Download {todo.length ? seasonRanges(todo) : `${left.length}`}
-						<span class="asize">{bytes(size)}</span>
+						<span class="ml-0.5 text-[11.5px] opacity-75">{bytes(size)}</span>
 					</button>
 				{/if}
 			</div>
 			{#if askFollow === planKey(p)}
-				<div class="ask">
-					<p>
+				<div class="rounded-sm border border-accent/45 bg-accent-soft px-3 py-2.5 text-[13px]" transition:slide={{ duration: 180 }}>
+					<p class="mb-2 text-fg">
 						{seasonRanges(p.airing)} is still airing. Follow the series so new episodes download automatically in {p.resolution ?? p.parts.find((x) => x.airing)?.resolution ?? preferred}?
 					</p>
-					<div class="ask-btns">
+					<div class="flex flex-wrap gap-1.5">
 						<button class="btn sm primary" onclick={() => runSeries(p, true)}>Download &amp; follow</button>
 						<button class="btn sm" onclick={() => runSeries(p, false)}>Download only</button>
 						<button class="btn sm ghost" onclick={() => (askFollow = null)}>Cancel</button>
@@ -367,22 +373,22 @@
 {/if}
 
 {#if !compact && groups.length}
-	<div class="airing">
+	<div class="mb-4 flex flex-col gap-1.5">
 		{#each groups as g (g.season + g.resolution)}
 			{@const left = g.torrents.filter((t) => !isSent(t))}
 			{@const key = `${g.season}:${g.resolution}`}
 			{@const size = left.reduce((s, t) => s + t.size, 0)}
-			<div class="agroup" class:pref={g.resolution === preferred}>
-				<div class="ainfo">
+			<div class={[groupRow, g.resolution === preferred ? highlight : dashed]}>
+				<div class="flex min-w-0 flex-wrap items-center gap-1.5 text-[12.5px]">
 					<span class="tag blue">S{String(g.season).padStart(2, '0')} airing</span>
 					<span class="tag accent">{g.resolution}</span>
-					<span class="eps">{g.episodes.length} episode{g.episodes.length === 1 ? '' : 's'}</span>
-					<span class="range" title={g.torrents.map((t) => t.name).join('\n')}>{episodeRanges(g.episodes)}</span>
+					<span class="ml-1 font-medium text-fg">{g.episodes.length} episode{g.episodes.length === 1 ? '' : 's'}</span>
+					<span class="font-mono text-[11.5px] text-muted" title={g.torrents.map((t) => t.name).join('\n')}>{episodeRanges(g.episodes)}</span>
 				</div>
 				{#if bulkKey === key}
 					<button class="btn sm" disabled><span class="spinner"></span> Sending {bulkDone + 1}/{left.length + bulkDone}</button>
 				{:else if !left.length}
-					<button class="btn sm success" disabled><Icon name="check" size={14} /> All sent</button>
+					<button class="btn sm success" disabled><Check size={14} /> All sent</button>
 				{:else}
 					<button
 						class="btn sm primary"
@@ -390,22 +396,22 @@
 						disabled={!qbitOn || !!bulkKey}
 						title={qbitOn ? `Send the best ${g.resolution} release of each episode not sent yet` : 'qBittorrent is not configured'}
 					>
-						<Icon name="download" size={14} />
+						<Download size={14} />
 						{left.length === g.torrents.length ? `Download all ${left.length}` : `Download ${left.length} new`}
-						<span class="asize">{bytes(size)}</span>
+						<span class="ml-0.5 text-[11.5px] opacity-75">{bytes(size)}</span>
 					</button>
 				{/if}
 			</div>
 		{/each}
 		{#if canFollow}
 			{#if following}
-				<p class="afollow on">
-					<Icon name="check" size={13} /> Following in {following.resolution}{following.paused ? ' (paused)' : ''} – new episodes download automatically.
-					<a href="/following">Manage</a>
+				<p class="mt-1 animate-fade-up text-[12.5px] text-green">
+					<Check size={13} class="inline align-[-2px]" /> Following in {following.resolution}{following.paused ? ' (paused)' : ''} – new episodes download automatically.
+					<a class="ml-1 text-accent hover:underline" href="/following">Manage</a>
 				</p>
 			{:else}
-				<label class="afollow">
-					<input type="checkbox" bind:checked={alsoFollow} />
+				<label class="mt-1 flex cursor-pointer items-center gap-2 text-[12.5px] text-fg-2">
+					<input type="checkbox" class="accent-accent" bind:checked={alsoFollow} />
 					Also follow this series – auto-download future episodes in the quality you download now
 				</label>
 			{/if}
@@ -414,18 +420,18 @@
 {/if}
 
 {#if !compact && torrents.length}
-	<div class="filters">
-		<div class="row">
-			<button class="chip sm" class:active={res === 'all'} onclick={() => (res = 'all')}>All <span class="c">{torrents.length}</span></button>
+	<div class="mb-3.5 flex flex-col gap-2.5">
+		<div class="flex flex-wrap items-center gap-1.5">
+			<button class="chip sm" class:active={res === 'all'} onclick={() => (res = 'all')}>All <span class={count}>{torrents.length}</span></button>
 			{#each RES_ORDER as r (r)}
 				{#if resCounts.get(r)}
-					<button class="chip sm" class:active={res === r} onclick={() => (res = r)}>{r} <span class="c">{resCounts.get(r)}</span></button>
+					<button class="chip sm" class:active={res === r} onclick={() => (res = r)}>{r} <span class={count}>{resCounts.get(r)}</span></button>
 				{/if}
 			{/each}
-			<span class="spacer"></span>
-			<label class="sort">
+			<span class="flex-1"></span>
+			<label class="inline-flex items-center gap-2 text-[12.5px] text-muted">
 				Sort
-				<select bind:value={() => sort, (v) => (sortChoice = v)}>
+				<select class="h-7.5! text-[12.5px]" bind:value={() => sort, (v) => (sortChoice = v)}>
 					{#if isTv}<option value="episode">Season / episode</option>{/if}
 					<option value="best">Best match</option>
 					<option value="seeders">Seeders</option>
@@ -435,16 +441,16 @@
 			</label>
 		</div>
 		{#if isTv && seasonList.length}
-			<div class="row seasons">
+			<div class="flex flex-wrap items-center gap-1.5">
 				<button class="chip sm" class:active={season === 'all'} onclick={() => (season = 'all')}>All seasons</button>
 				{#each seasonList as s (s)}
 					<button
 						class="chip sm"
 						class:active={season === s}
-						class:none={!seasonCounts.get(s)}
+						class:opacity-50={!seasonCounts.get(s)}
 						onclick={() => (season = s)}
 					>
-						S{s}{#if seasonCounts.get(s)}<span class="c">{seasonCounts.get(s)}</span>{/if}
+						S{s}{#if seasonCounts.get(s)}<span class={count}>{seasonCounts.get(s)}</span>{/if}
 					</button>
 				{/each}
 			</div>
@@ -453,23 +459,29 @@
 {/if}
 
 {#if !visible.length}
-	<div class="none-found">
+	<div class="rounded-sm bg-elev p-4.5 text-center text-muted">
 		{torrents.length ? 'No torrents match these filters.' : 'No torrents found on FileList.'}
 	</div>
 {/if}
 
-<ul class="list" class:compact>
+<ul class="flex flex-col gap-1.5">
 	{#each visible as t (t.id)}
 		{@const r = t.release}
 		{@const st = dlState(t)}
 		{@const sl = seasonLabel(r)}
-		<li class:rec={t.id === recommendedId}>
-			<div class="main">
-				<div class="name" title={t.name}>
-					{#if t.id === recommendedId}<span class="star" title="Recommended pick"><Icon name="star" size={13} /></span>{/if}
+		<li
+			class={[
+				'grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-4 rounded-sm border transition-colors hover:border-line-strong max-[760px]:grid-cols-[1fr_auto]',
+				compact ? 'px-2.5 py-2' : 'px-3 py-2.5',
+				t.id === recommendedId ? highlight : 'border-line bg-elev'
+			]}
+		>
+			<div class="flex min-w-0 flex-col gap-1.5 max-[760px]:col-span-full">
+				<div class="truncate font-mono text-[12.5px] text-fg max-[760px]:break-all max-[760px]:whitespace-normal" title={t.name}>
+					{#if t.id === recommendedId}<span class="mr-1 inline-flex align-[-2px] text-accent" title="Recommended pick"><Star size={13} fill="currentColor" /></span>{/if}
 					{t.name}
 				</div>
-				<div class="tags">
+				<div class="flex flex-wrap items-center gap-1">
 					{#if r.resolution}<span class="tag accent">{r.resolution}</span>{/if}
 					{#if sl}<span class="tag blue">{sl}</span>{/if}
 					{#if r.source}<span class="tag" class:red={r.source === 'CAM'}>{r.source}</span>{/if}
@@ -483,29 +495,29 @@
 					{#if t.freeleech}<span class="tag green">FREELEECH</span>{/if}
 					{#if t.doubleup}<span class="tag blue">2× UP</span>{/if}
 					{#if t.internal}<span class="tag accent">INTERNAL</span>{/if}
-					{#if !compact}<span class="cat">{t.category}</span>{/if}
+					{#if !compact}<span class="ml-1 text-[11.5px] text-muted">{t.category}</span>{/if}
 				</div>
 			</div>
-			<div class="stats">
-				<span class="size">{bytes(t.size)}</span>
-				<span class="peers" title="{t.seeders} seeders · {t.leechers} leechers · {t.completed} snatched">
-					<span class="s" class:zero={t.seeders === 0}>▲ {t.seeders}</span>
-					<span class="l">▼ {t.leechers}</span>
+			<div class="grid grid-cols-[72px_92px_64px] items-center text-[12.5px] text-fg-2 tabular-nums max-[760px]:grid-cols-[auto_auto_auto] max-[760px]:gap-3">
+				<span class="pr-3.5 text-right max-[760px]:p-0 max-[760px]:text-left">{bytes(t.size)}</span>
+				<span class="flex gap-2" title="{t.seeders} seeders · {t.leechers} leechers · {t.completed} snatched">
+					<span class={t.seeders === 0 ? 'text-red' : 'text-green'}>▲ {t.seeders}</span>
+					<span class="text-muted">▼ {t.leechers}</span>
 				</span>
-				<span class="age" title={t.uploadedAt ? new Date(t.uploadedAt).toLocaleString() : ''}>{ago(t.uploadedAt)}</span>
+				<span class="text-muted" title={t.uploadedAt ? new Date(t.uploadedAt).toLocaleString() : ''}>{ago(t.uploadedAt)}</span>
 			</div>
-			<div class="action">
+			<div class="flex min-w-27 justify-end">
 				{#if sending.has(t.id)}
 					<button class="btn sm" disabled><span class="spinner"></span> Sending</button>
 				{:else if st.dl}
 					{@const pct = Math.floor(st.dl.progress * 100)}
-					<button class="btn sm progress" title="{st.dl.state} – click to send again" onclick={() => send(t)}>
-						<span class="bar" style="width: {pct}%"></span>
-						<span class="txt">{pct >= 100 ? '✓ Done' : `${pct}%`}</span>
+					<button class="btn sm relative min-w-24 justify-center overflow-hidden" title="{st.dl.state} – click to send again" onclick={() => send(t)}>
+						<span class="absolute inset-y-0 left-0 bg-green-soft transition-[width] duration-500" style="width: {pct}%"></span>
+						<span class="relative font-semibold text-green">{pct >= 100 ? '✓ Done' : `${pct}%`}</span>
 					</button>
 				{:else if st.added}
-					<button class="btn sm success" title="Already sent – click to send again" onclick={() => send(t)}>
-						<Icon name="check" size={14} /> Sent
+					<button class="btn sm success animate-pop" title="Already sent – click to send again" onclick={() => send(t)}>
+						<Check size={14} /> Sent
 					</button>
 				{:else}
 					<button
@@ -514,7 +526,7 @@
 						disabled={!qbitOn}
 						title={qbitOn ? 'Send to qBittorrent' : 'qBittorrent is not configured'}
 					>
-						<Icon name="download" size={14} /> Download
+						<Download size={14} /> Download
 					</button>
 				{/if}
 			</div>
@@ -523,15 +535,15 @@
 </ul>
 
 {#if sorted.length > limit}
-	<button class="btn ghost sm showall" onclick={() => (expanded = !expanded)}>
+	<button class="btn ghost sm mx-auto mt-2 flex" onclick={() => (expanded = !expanded)}>
 		{expanded ? 'Show fewer' : `Show all ${sorted.length}`}
 	</button>
 {/if}
 
 {#if !compact && isTv && season !== 'all' && onseason}
-	<p class="deep">
+	<p class="mt-3.5 flex flex-wrap items-center gap-1.5 text-[13px] text-muted">
 		Missing episodes?
-		<button class="link" disabled={seasonLoading !== null} onclick={() => onseason?.(season as number)}>
+		<button class="inline-flex items-center gap-1.5 text-accent hover:underline disabled:cursor-default disabled:opacity-60" disabled={seasonLoading !== null} onclick={() => onseason?.(season as number)}>
 			{#if seasonLoading === season}<span class="spinner"></span>{/if}
 			Search FileList for season {season} specifically
 		</button>
@@ -539,100 +551,3 @@
 	</p>
 {/if}
 
-<style>
-	.airing { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; }
-	.agroup {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 12px;
-		padding: 8px 10px 8px 12px;
-		border-radius: var(--radius-sm);
-		background: var(--bg-elev);
-		border: 1px dashed var(--border-strong);
-	}
-	.agroup.pref { border-style: solid; border-color: rgba(139, 123, 255, 0.55); background: linear-gradient(90deg, var(--accent-soft), var(--bg-elev) 60%); }
-	.ainfo { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; font-size: 12.5px; }
-	.eps { color: var(--text); font-weight: 500; margin-left: 4px; }
-	.range { color: var(--muted); font-family: var(--mono); font-size: 11.5px; }
-	.ahead { margin: 0 0 2px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
-	.ask {
-		padding: 10px 12px;
-		border-radius: var(--radius-sm);
-		background: var(--accent-soft);
-		border: 1px solid rgba(139, 123, 255, 0.45);
-		font-size: 13px;
-	}
-	.ask p { margin: 0 0 8px; color: var(--text); }
-	.ask-btns { display: flex; flex-wrap: wrap; gap: 6px; }
-	.afollow { display: flex; align-items: center; gap: 8px; margin: 4px 0 0; font-size: 12.5px; color: var(--text-2); cursor: pointer; }
-	.afollow input { accent-color: var(--accent); margin: 0; }
-	.afollow.on { color: var(--green); cursor: default; }
-	.afollow a { color: var(--accent); margin-left: 4px; }
-	.asize { opacity: 0.75; font-size: 11.5px; margin-left: 2px; }
-	.filters { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
-	.row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-	.spacer { flex: 1; }
-	.c { color: var(--muted); font-size: 11px; margin-left: 2px; }
-	.chip.active .c { color: var(--text-2); }
-	.chip.none { opacity: 0.5; }
-	.sort { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12.5px; }
-	.sort select { height: 30px; font-size: 12.5px; }
-
-	.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-	li {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto auto;
-		align-items: center;
-		gap: 16px;
-		padding: 10px 12px;
-		border-radius: var(--radius-sm);
-		background: var(--bg-elev);
-		border: 1px solid var(--border);
-	}
-	li.rec { border-color: rgba(139, 123, 255, 0.55); background: linear-gradient(90deg, var(--accent-soft), var(--bg-elev) 60%); }
-	.compact li { padding: 8px 10px; }
-	.main { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-	.name {
-		font-family: var(--mono);
-		font-size: 12.5px;
-		color: var(--text);
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.star { color: var(--accent); display: inline-flex; vertical-align: -2px; margin-right: 4px; }
-	.tags { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
-	.cat { color: var(--muted); font-size: 11.5px; margin-left: 4px; }
-	.stats {
-		display: grid;
-		grid-template-columns: 72px 92px 64px;
-		align-items: center;
-		font-size: 12.5px;
-		color: var(--text-2);
-		font-variant-numeric: tabular-nums;
-	}
-	.size { text-align: right; padding-right: 14px; }
-	.peers { display: flex; gap: 8px; }
-	.s { color: var(--green); }
-	.s.zero { color: var(--red); }
-	.l { color: var(--muted); }
-	.age { color: var(--muted); }
-	.action { min-width: 108px; display: flex; justify-content: flex-end; }
-	.progress { position: relative; overflow: hidden; min-width: 96px; justify-content: center; }
-	.progress .bar { position: absolute; inset: 0 auto 0 0; background: var(--green-soft); transition: width 0.4s; }
-	.progress .txt { position: relative; color: var(--green); font-weight: 600; }
-	.none-found { padding: 18px; text-align: center; color: var(--muted); background: var(--bg-elev); border-radius: var(--radius-sm); }
-	.showall { margin: 8px auto 0; display: flex; }
-	.deep { margin: 14px 0 0; color: var(--muted); font-size: 13px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-	.link { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
-	.link:disabled { opacity: 0.6; cursor: default; }
-
-	@media (max-width: 760px) {
-		li { grid-template-columns: 1fr auto; }
-		.main { grid-column: 1 / -1; }
-		.name { white-space: normal; word-break: break-all; }
-		.stats { grid-template-columns: auto auto auto; gap: 12px; }
-		.size { padding: 0; text-align: left; }
-	}
-</style>

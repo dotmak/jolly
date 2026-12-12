@@ -9,9 +9,15 @@
 	const allSeasons = $derived(
 		[...new Set([...realSeasons, ...bySeason.keys()])].sort((a, b) => a - b)
 	);
+	const chip = {
+		none: 'border-line font-medium text-muted opacity-55',
+		done: 'border-transparent bg-green-soft text-green',
+		busy: 'border-transparent bg-blue-soft text-blue',
+		part: 'border-transparent bg-amber-soft text-amber'
+	} as const;
 	const pct = (p: number) => `${Math.floor(p * 100)}%`;
 
-	function view(n: number): { cls: string; text: string; title: string } {
+	function view(n: number): { cls: keyof typeof chip; text: string; title: string } {
 		const s: OwnedSeason | undefined = bySeason.get(n);
 		const label = `S${n}`;
 		if (!s) return { cls: 'none', text: label, title: `Season ${n}: not downloaded` };
@@ -50,29 +56,13 @@
 		<span class="tag green" title="Sent to qBittorrent by this app">✓ Downloaded</span>
 	{/if}
 {:else if d.type === 'tv' && owned?.seasons.length}
-	<div class="owned" aria-label="Downloaded seasons">
-		<span class="lbl" title="Sent from Jolly, or episode files already in your library folder">You have</span>
+	<div class="mt-3 flex flex-wrap items-center gap-1.25" aria-label="Downloaded seasons">
+		<span class="mr-1 text-[12.5px] text-muted" title="Sent from Jolly, or episode files already in your library folder">You have</span>
 		{#each allSeasons as n (n)}
 			{@const v = view(n)}
-			<span class="s {v.cls}" title={v.title}>{v.text}</span>
+			<span
+				class="animate-fade-up rounded-full border px-2 py-0.5 text-xs font-semibold whitespace-nowrap tabular-nums {chip[v.cls]}" title={v.title}>{v.text}</span>
 		{/each}
 	</div>
 {/if}
 
-<style>
-	.owned { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 12px; }
-	.lbl { color: var(--muted); font-size: 12.5px; margin-right: 4px; }
-	.s {
-		padding: 2px 8px;
-		border-radius: 999px;
-		font-size: 12px;
-		font-weight: 600;
-		font-variant-numeric: tabular-nums;
-		border: 1px solid var(--border);
-		white-space: nowrap;
-	}
-	.s.none { color: var(--muted); opacity: 0.55; font-weight: 500; }
-	.s.done { color: var(--green); background: var(--green-soft); border-color: transparent; }
-	.s.busy { color: var(--blue); background: rgba(96, 165, 250, 0.14); border-color: transparent; }
-	.s.part { color: var(--amber); background: rgba(251, 191, 36, 0.14); border-color: transparent; }
-</style>

@@ -3,7 +3,8 @@
 	import { pauseTorrents, removeTorrents, resumeTorrents } from '$lib/actions/downloads';
 	import { api } from '$lib/api';
 	import { bytes, eta, speed } from '$lib/format';
-	import Icon from '$lib/components/Icon.svelte';
+	import { Pause, Play, Trash2 } from '@lucide/svelte';
+	import { slide } from 'svelte/transition';
 	import { app } from '$lib/state/app.svelte';
 	import { toast } from '$lib/state/toast.svelte';
 	import type { DownloadItem } from '$lib/types';
@@ -38,6 +39,12 @@
 		missingFiles: ['Missing files', 'red']
 	};
 	const stateOf = (s: string) => STATES[s] ?? [s, ''];
+	const BAR: Record<string, string> = {
+		accent: 'bg-linear-90 from-accent-2 to-accent',
+		green: 'bg-green',
+		amber: 'bg-amber',
+		red: 'bg-red'
+	};
 	const isPaused = (s: string) => /^(paused|stopped)/.test(s);
 
 	let req = 0;
@@ -144,7 +151,7 @@
 			{/if}
 		</p>
 	</div>
-	<div class="head-actions">
+	<div class="flex flex-wrap items-center gap-2">
 		{#if list?.length}
 			<button
 				class="btn sm"
@@ -152,7 +159,7 @@
 				disabled={!running.length || !!bulk}
 				title={scope === 'app' ? 'Pause every torrent sent from Jolly' : 'Pause every torrent in qBittorrent'}
 			>
-				{#if bulk === 'pause'}<span class="spinner"></span>{:else}<Icon name="pause" size={14} />{/if}
+				{#if bulk === 'pause'}<span class="spinner"></span>{:else}<Pause size={14} />{/if}
 				Pause all{running.length ? ` (${running.length})` : ''}
 			</button>
 			<button
@@ -161,7 +168,7 @@
 				disabled={!paused.length || !!bulk}
 				title={scope === 'app' ? 'Resume every torrent sent from Jolly' : 'Resume every torrent in qBittorrent'}
 			>
-				{#if bulk === 'resume'}<span class="spinner"></span>{:else}<Icon name="play" size={14} />{/if}
+				{#if bulk === 'resume'}<span class="spinner"></span>{:else}<Play size={14} />{/if}
 				Resume all{paused.length ? ` (${paused.length})` : ''}
 			</button>
 		{/if}
@@ -177,48 +184,56 @@
 {:else if error}
 	<div class="error-box">{error}</div>
 {:else if !list}
-	<div class="rows">{#each Array(4) as _, i (i)}<div class="skeleton ph"></div>{/each}</div>
+	<div class="flex flex-col gap-2.5">{#each Array(4) as _, i (i)}<div class="skeleton h-21.5 rounded-md"></div>{/each}</div>
 {:else if !list.length}
 	<div class="empty">
 		{scope === 'app' ? 'Nothing sent from Jolly yet. Find something on Discover and hit Download.' : 'qBittorrent has no torrents.'}
 	</div>
 {:else}
-	<div class="rows">
+	<div class="flex flex-col gap-2.5">
 		{#each list as t (t.hash)}
 			{@const [label, color] = stateOf(t.state)}
 			{@const pct = Math.floor(t.progress * 1000) / 10}
-			<div class="row">
-				<div class="top">
-					<span class="name" title={t.name}>{t.name}</span>
+			<div class="flex animate-fade-up flex-col gap-2.5 rounded-md border border-line bg-surface px-4 py-3.5" out:slide={{ duration: 200 }}>
+				<div class="flex min-w-0 items-center gap-2.5">
+					<span class="min-w-0 flex-1 truncate font-mono text-[13px]" title={t.name}>{t.name}</span>
 					<span class="tag {color}">{label}</span>
 					<button class="btn sm ghost" onclick={() => control(t)} disabled={busy === t.hash} title={isPaused(t.state) ? 'Resume' : 'Pause'}>
-						<Icon name={isPaused(t.state) ? 'play' : 'pause'} size={14} />
+						{#if isPaused(t.state)}<Play size={14} />{:else}<Pause size={14} />{/if}
 					</button>
 					<button
-						class="btn sm ghost danger"
+						class="btn sm ghost hover:enabled:text-red"
 						onclick={() => (confirmRemove = confirmRemove === t.hash ? null : t.hash)}
 						disabled={busy === t.hash}
 						title="Remove from qBittorrent…"
 					>
-						<Icon name="trash" size={14} />
+						<Trash2 size={14} />
 					</button>
 				</div>
 				{#if confirmRemove === t.hash}
-					<div class="confirm">
+					<div
+						class="flex flex-wrap items-center justify-between gap-2.5 rounded-sm border border-red/35 bg-red/8 px-3 py-2.5 text-[13px]"
+						transition:slide={{ duration: 180 }}
+					>
 						<span>Remove this torrent from qBittorrent?</span>
-						<div class="confirm-btns">
+						<div class="flex flex-wrap gap-1.5">
 							<button class="btn sm" onclick={() => remove(t, false)} title="Stop seeding and remove it from qBittorrent; the video files stay on disk">
 								Remove, keep files
 							</button>
-							<button class="btn sm danger-solid" onclick={() => remove(t, true)} title="Remove it from qBittorrent and delete the downloaded files from disk">
-								<Icon name="trash" size={14} /> Remove and delete files
+							<button class="btn sm border-red! bg-red! text-white hover:enabled:brightness-110" onclick={() => remove(t, true)} title="Remove it from qBittorrent and delete the downloaded files from disk">
+								<Trash2 size={14} /> Remove and delete files
 							</button>
 							<button class="btn sm ghost" onclick={() => (confirmRemove = null)}>Cancel</button>
 						</div>
 					</div>
 				{/if}
-				<div class="bar"><span class={color || 'muted'} style="width: {pct}%"></span></div>
-				<div class="meta">
+				<div class="h-1.5 overflow-hidden rounded-full bg-elev">
+					<span
+						class="block h-full rounded-full transition-[width] duration-500 ease-out {BAR[color] ?? 'bg-muted'}"
+						style="width: {pct}%"
+					></span>
+				</div>
+				<div class="flex flex-wrap gap-x-4.5 gap-y-1 text-[12.5px] text-fg-2 tabular-nums">
 					<span><b>{pct}%</b> of {bytes(t.size)}</span>
 					{#if t.progress < 1}
 						<span>↓ {speed(t.dlspeed)}</span>
@@ -228,50 +243,10 @@
 						<span>↑ {speed(t.upspeed)}</span>
 						<span>ratio {t.ratio.toFixed(2)}</span>
 					{/if}
-					<span class="path" title={t.savePath}>{t.savePath}</span>
+					<span class="ml-auto max-w-[45%] truncate font-mono text-[11.5px] text-muted" title={t.savePath}>{t.savePath}</span>
 				</div>
 			</div>
 		{/each}
 	</div>
 {/if}
 
-<style>
-	.head-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-	.danger:hover:not(:disabled) { color: var(--red); }
-	.danger-solid { background: var(--red); border-color: var(--red); color: #fff; }
-	.danger-solid:hover:not(:disabled) { filter: brightness(1.1); }
-	.confirm {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: 10px;
-		padding: 10px 12px;
-		border-radius: var(--radius-sm);
-		background: rgba(248, 113, 113, 0.08);
-		border: 1px solid rgba(248, 113, 113, 0.35);
-		font-size: 13px;
-	}
-	.confirm-btns { display: flex; flex-wrap: wrap; gap: 6px; }
-	.rows { display: flex; flex-direction: column; gap: 10px; }
-	.ph { height: 86px; border-radius: var(--radius); }
-	.row {
-		padding: 14px 16px;
-		border-radius: var(--radius);
-		background: var(--surface);
-		border: 1px solid var(--border);
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-	}
-	.top { display: flex; align-items: center; gap: 10px; min-width: 0; }
-	.name { flex: 1; min-width: 0; font-family: var(--mono); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-	.bar { height: 6px; border-radius: 999px; background: var(--bg-elev); overflow: hidden; }
-	.bar span { display: block; height: 100%; border-radius: 999px; background: var(--muted); transition: width 0.5s; }
-	.bar .accent { background: linear-gradient(90deg, var(--accent-2), var(--accent)); }
-	.bar .green { background: var(--green); }
-	.bar .amber { background: var(--amber); }
-	.bar .red { background: var(--red); }
-	.meta { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 12.5px; color: var(--text-2); font-variant-numeric: tabular-nums; }
-	.path { margin-left: auto; color: var(--muted); font-family: var(--mono); font-size: 11.5px; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-</style>

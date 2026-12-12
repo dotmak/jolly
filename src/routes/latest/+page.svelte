@@ -2,7 +2,7 @@
 	import { untrack } from 'svelte';
 	import { api } from '$lib/api';
 	import { ago } from '$lib/format';
-	import Icon from '$lib/components/Icon.svelte';
+	import { RefreshCw } from '@lucide/svelte';
 	import TorrentList from '$lib/components/TorrentList.svelte';
 	import { openTitle } from '$lib/nav';
 	import { app, updateRate } from '$lib/state/app.svelte';
@@ -63,14 +63,14 @@
 			{#if data}Updated {ago(data.fetchedAt)}.{/if}
 		</p>
 	</div>
-	<div class="actions">
+	<div class="flex flex-wrap items-center gap-2.5">
 		<div class="seg">
 			<button class:active={prefs.latestKind === 'tv'} onclick={() => (prefs.latestKind = 'tv')}>Series</button>
 			<button class:active={prefs.latestKind === 'movie'} onclick={() => (prefs.latestKind = 'movie')}>Movies</button>
 		</div>
-		<input type="search" placeholder="Filter…" bind:value={query} />
+		<input type="search" class="w-45" placeholder="Filter…" bind:value={query} />
 		<button class="btn" onclick={() => load(true)} disabled={loading || !flOn} title="Fetch again (uses 1 API call)">
-			{#if loading}<span class="spinner"></span>{:else}<Icon name="refresh" size={15} />{/if} Refresh
+			{#if loading}<span class="spinner"></span>{:else}<RefreshCw size={15} />{/if} Refresh
 		</button>
 	</div>
 </div>
@@ -80,35 +80,42 @@
 {:else if error}
 	<div class="error-box">{error}</div>
 {:else if !data}
-	<div class="list">
-		{#each Array(6) as _, i (i)}<div class="skeleton ph"></div>{/each}
+	<div class="flex flex-col gap-3.5">
+		{#each Array(6) as _, i (i)}<div class="skeleton h-37.5 rounded-md"></div>{/each}
 	</div>
 {:else}
-	{#if data.warning}<div class="warn">{data.warning}</div>{/if}
-	<div class="list">
+	{#if data.warning}<div class="mb-3.5 rounded-sm bg-amber-soft px-3.5 py-2.5 text-amber">{data.warning}</div>{/if}
+	<div class="flex flex-col gap-3.5">
 		{#each groups as g (g.key)}
-			<article class="group">
+			<article
+				class="grid animate-fade-up grid-cols-[92px_minmax(0,1fr)] gap-4.5 rounded-md border border-line bg-surface p-4 max-[600px]:grid-cols-[64px_minmax(0,1fr)] max-[600px]:gap-3 max-[600px]:p-3"
+			>
 				{#if g.media}
-					<button class="poster" onclick={() => g.media && openTitle(g.media.type, g.media.id)} aria-label="Open {titleOf(g)}">
-						{#if g.media.poster}<img src={g.media.poster} alt="" loading="lazy" />{:else}<div class="noimg"></div>{/if}
+					<button class="group self-start overflow-hidden rounded-sm" onclick={() => g.media && openTitle(g.media.type, g.media.id)} aria-label="Open {titleOf(g)}">
+						{#if g.media.poster}<img
+								class="aspect-2/3 w-full object-cover transition-transform duration-300 group-hover:scale-105"
+								src={g.media.poster}
+								alt=""
+								loading="lazy"
+							/>{:else}<div class="aspect-2/3 w-full bg-surface-2"></div>{/if}
 					</button>
 				{:else}
-					<div class="poster"><div class="noimg"></div></div>
+					<div class="aspect-2/3 w-full self-start rounded-sm bg-surface-2"></div>
 				{/if}
-				<div class="body">
-					<header>
+				<div class="flex min-w-0 flex-col gap-2">
+					<header class="flex flex-wrap items-center gap-2.5">
 						{#if g.media}
-							<button class="title" onclick={() => g.media && openTitle(g.media.type, g.media.id)}>
-								{g.media.title}{#if g.media.year}<span class="year">({g.media.year})</span>{/if}
+							<button class="text-left text-base font-semibold transition-colors hover:text-accent" onclick={() => g.media && openTitle(g.media.type, g.media.id)}>
+								{g.media.title}{#if g.media.year}<span class="ml-[0.3em] font-normal text-muted">({g.media.year})</span>{/if}
 							</button>
-							{#if g.media.rating > 0}<span class="rating">★ {g.media.rating.toFixed(1)}</span>{/if}
+							{#if g.media.rating > 0}<span class="text-[12.5px] font-semibold text-[#fcd34d]">★ {g.media.rating.toFixed(1)}</span>{/if}
 							{#if g.media.inLibrary}<span class="tag blue">In Jellyfin</span>{/if}
 						{:else}
-							<span class="title plain">{g.imdb ? `IMDb ${g.imdb}` : 'No IMDb link'}</span>
+							<span class="text-base font-semibold text-fg-2">{g.imdb ? `IMDb ${g.imdb}` : 'No IMDb link'}</span>
 						{/if}
-						<span class="muted count">{g.torrents.length} new</span>
+						<span class="ml-auto text-[12.5px] text-muted">{g.torrents.length} new</span>
 					</header>
-					{#if g.media?.overview}<p class="overview">{g.media.overview}</p>{/if}
+					{#if g.media?.overview}<p class="line-clamp-2 text-[13px] text-muted">{g.media.overview}</p>{/if}
 					<TorrentList torrents={g.torrents} mediaType={g.media?.type ?? prefs.latestKind} tmdbId={g.media?.id ?? null} compact />
 				</div>
 			</article>
@@ -118,45 +125,3 @@
 	</div>
 {/if}
 
-<style>
-	.actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-	.actions input { width: 180px; }
-	.list { display: flex; flex-direction: column; gap: 14px; }
-	.ph { height: 150px; border-radius: var(--radius); }
-	.warn { margin-bottom: 14px; padding: 10px 14px; border-radius: var(--radius-sm); background: var(--amber-soft); color: var(--amber); }
-	.group {
-		display: grid;
-		grid-template-columns: 92px minmax(0, 1fr);
-		gap: 18px;
-		padding: 16px;
-		border-radius: var(--radius);
-		background: var(--surface);
-		border: 1px solid var(--border);
-	}
-	.poster { padding: 0; border: 0; background: none; cursor: pointer; align-self: start; }
-	.poster img, .noimg { width: 92px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: var(--radius-sm); }
-	.noimg { background: var(--surface-2); }
-	.body { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
-	header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-	.title { padding: 0; border: 0; background: none; cursor: pointer; font-size: 16px; font-weight: 650; text-align: left; }
-	.title:hover { color: var(--accent); }
-	.title.plain { cursor: default; color: var(--text-2); }
-	.title.plain:hover { color: var(--text-2); }
-	.year { color: var(--muted); font-weight: 400; margin-left: 0.3em; }
-	.rating { color: #fcd34d; font-size: 12.5px; font-weight: 600; }
-	.count { margin-left: auto; font-size: 12.5px; }
-	.overview {
-		margin: 0;
-		color: var(--muted);
-		font-size: 13px;
-		display: -webkit-box;
-		-webkit-line-clamp: 2;
-		line-clamp: 2;
-		-webkit-box-orient: vertical;
-		overflow: hidden;
-	}
-	@media (max-width: 600px) {
-		.group { grid-template-columns: 64px minmax(0, 1fr); gap: 12px; padding: 12px; }
-		.poster img, .noimg { width: 64px; }
-	}
-</style>
