@@ -220,7 +220,7 @@
 	.dlg {
 		position: relative;
 		width: min(600px, 100%);
-		max-height: calc(100vh - 32px);
+		max-height: calc((100vh - 32px) / var(--zoom, 1));
 		display: flex;
 		flex-direction: column;
 		gap: 14px;

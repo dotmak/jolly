@@ -12,7 +12,7 @@ services:
       # Put `LIBRARY_MOUNT=` (empty) in .env to list folders through qBittorrent 5+ instead.
       LIBRARY_MOUNT: ${LIBRARY_MOUNT-/library}
     ports:
-      - "${HOST_PORT:-3000}:3000"
+      - '${HOST_PORT:-3000}:3000'
     volumes:
       - media-discovery-data:/data
       # Read-only view of the folder you pick download locations from.
@@ -26,7 +26,7 @@ services:
           create_host_path: true
     extra_hosts:
       # Reach qBittorrent / Jellyfin on the host as host.docker.internal (needed on Linux).
-      - "host.docker.internal:host-gateway"
+      - 'host.docker.internal:host-gateway'
 
 volumes:
   media-discovery-data:

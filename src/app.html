@@ -7,6 +7,22 @@
 		<meta name="color-scheme" content="dark" />
 		<meta name="referrer" content="no-referrer" />
 		<title>Media Discovery</title>
+		<script>
+			// Apply the per-device UI scale before first paint (mirrors $lib/state/display.svelte.ts).
+			(function () {
+				var z = 1;
+				try {
+					var n = Number(localStorage.getItem('media-discovery:scale'));
+					if (n > 0 && n <= 2) z = n;
+					else if (
+						/\b(Android TV|GoogleTV|Google TV|SmartTV|SMART-TV|BRAVIA|AFT\w+|Tizen|Web0S|WebOS|HbbTV|CrKey|TV Bro)\b/i.test(navigator.userAgent) ||
+						matchMedia('(any-pointer: none)').matches
+					) z = 0.6;
+				} catch (e) {}
+				if (z !== 1) document.documentElement.style.zoom = String(z);
+				document.documentElement.style.setProperty('--zoom', String(z));
+			})();
+		</script>
 		%sveltekit.head%
 	</head>
 	<body data-sveltekit-preload-data="hover">

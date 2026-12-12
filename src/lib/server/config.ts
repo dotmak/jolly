@@ -43,7 +43,7 @@ function build() {
 			imageBaseUrl: url('TMDB_IMAGE_BASE_URL', 'https://image.tmdb.org/t/p'),
 			defaultProviders: list(
 				'DEFAULT_PROVIDERS',
-				'Netflix,HBO Max,Max,Disney Plus,Amazon Prime Video,Apple TV Plus,Apple TV+,SkyShowtime'
+				'Netflix,Amazon Prime Video,Apple TV,Apple TV Plus,Apple TV+,Disney Plus,Hulu,HBO Max,Max,Crunchyroll'
 			)
 		},
 		filelist: {

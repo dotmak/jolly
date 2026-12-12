@@ -9,6 +9,7 @@
 	import TitleModal from '$lib/components/TitleModal.svelte';
 	import Toasts from '$lib/components/Toasts.svelte';
 	import { app, refreshQbit, refreshStatus } from '$lib/state/app.svelte';
+	import { display, effectiveScale, SCALES } from '$lib/state/display.svelte';
 
 	let { children } = $props();
 
@@ -19,6 +20,18 @@
 		{ href: '/latest', label: 'FileList new', icon: 'inbox' },
 		{ href: '/downloads', label: 'Downloads', icon: 'queue' }
 	] as const;
+
+	const scale = $derived(effectiveScale(display.setting));
+
+	/** dir 1 = next smaller size, -1 = next larger (SCALES is ordered largest → smallest). */
+	function stepScale(dir: 1 | -1) {
+		// nearest step to the current scale (also covers odd values saved by older versions)
+		let i = 0;
+		SCALES.forEach((s, j) => {
+			if (Math.abs(s - scale) < Math.abs(SCALES[i] - scale)) i = j;
+		});
+		display.setting = SCALES[Math.min(SCALES.length - 1, Math.max(0, i + dir))];
+	}
 
 	const missing = $derived.by(() => {
 		const c = app.status?.configured;
@@ -65,6 +78,29 @@
 				{/each}
 			</nav>
 			<div class="right">
+				<!-- Plain buttons, not a <select>: native dropdowns don't open in many TV browsers. -->
+				<div class="scale" role="group" aria-label="Display size (this device only)">
+					<button
+						class="step"
+						onclick={() => stepScale(1)}
+						disabled={scale <= SCALES[SCALES.length - 1]}
+						title="Smaller (fit more on screen)"
+						aria-label="Smaller">−</button
+					>
+					<button
+						class="pct"
+						onclick={() => (display.setting = 'auto')}
+						title={display.setting === 'auto' ? 'Display size: automatic' : 'Reset display size to automatic'}
+						>{Math.round(scale * 100)}%</button
+					>
+					<button
+						class="step"
+						onclick={() => stepScale(-1)}
+						disabled={scale >= SCALES[0]}
+						title="Larger"
+						aria-label="Larger">+</button
+					>
+				</div>
 				<RatePill />
 				{#if app.qbit}
 					<span
@@ -153,6 +189,29 @@
 	.qbit .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--red); }
 	.qbit.ok .dot { background: var(--green); box-shadow: 0 0 8px var(--green); }
 	.icon { padding: 0 8px; }
+	.scale {
+		display: inline-flex;
+		align-items: center;
+		height: 30px;
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		background: var(--bg-elev);
+		overflow: hidden;
+	}
+	.scale button {
+		height: 100%;
+		border: 0;
+		background: transparent;
+		color: var(--text-2);
+		font: inherit;
+		font-size: 12.5px;
+		cursor: pointer;
+	}
+	.scale .step { width: 28px; font-size: 16px; line-height: 1; }
+	.scale .pct { min-width: 44px; padding: 0 2px; font-variant-numeric: tabular-nums; }
+	.scale button:hover:not(:disabled),
+	.scale button:focus-visible { color: var(--text); background: var(--surface-2); outline: none; }
+	.scale button:disabled { opacity: 0.35; cursor: default; }
 	.setup {
 		display: flex;
 		gap: 10px;

@@ -17,7 +17,7 @@
 		display: flex;
 		flex-direction: column;
 		gap: 8px;
-		max-width: min(440px, calc(100vw - 40px));
+		max-width: min(440px, calc((100vw - 40px) / var(--zoom, 1)));
 	}
 	.toast {
 		text-align: left;

@@ -161,7 +161,7 @@
 		</select>
 	</div>
 	{#if providers.length}
-		<ProviderPicker {providers} {selected} disabled={trending} onchange={(ids) => (prefs.providers = ids)} />
+		<ProviderPicker {providers} featured={defaults} {selected} disabled={trending} onchange={(ids) => (prefs.providers = ids)} />
 	{/if}
 </section>
 
