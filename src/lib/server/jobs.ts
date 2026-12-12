@@ -1,0 +1,64 @@
+import { cfg, configured } from './config';
+import { cleanup, db } from './db';
+import { latest, rateStatus } from './filelist';
+import { errMsg } from './http';
+import * as jellyfin from './jellyfin';
+import * as qbit from './qbit';
+
+let started = false;
+
+export function startJobs(): void {
+	if (started) return;
+	started = true;
+	const c = cfg();
+	const on = configured();
+
+	setInterval(() => {
+		try {
+			cleanup();
+		} catch (e) {
+			console.warn(`[jobs] cleanup failed: ${errMsg(e)}`);
+		}
+	}, 30 * 60_000).unref();
+
+	// Poll "latest torrents" so availability badges work without spending search calls.
+	if (on.filelist && c.filelist.pollMinutes > 0) {
+		const pollMs = c.filelist.pollMinutes * 60_000;
+		const poll = async () => {
+			for (const kind of ['tv', 'movie'] as const) {
+				const st = rateStatus();
+				if (st.blockedUntil || st.remaining <= st.reserve) return;
+				await latest(kind, { maxAgeMs: pollMs - 60_000 }).catch((e) =>
+					console.warn(`[jobs] FileList latest (${kind}) failed: ${errMsg(e)}`)
+				);
+			}
+		};
+		setTimeout(poll, 15_000).unref();
+		setInterval(poll, pollMs).unref();
+	}
+
+	// Tell Jellyfin to rescan once something we sent finishes downloading.
+	if (on.jellyfin && on.qbit && c.jellyfin.refreshOnComplete) {
+		setInterval(() => {
+			notifyCompleted().catch((e) => console.warn(`[jobs] completion check failed: ${errMsg(e)}`));
+		}, 2 * 60_000).unref();
+	}
+}
+
+async function notifyCompleted(): Promise<void> {
+	const pending = db()
+		.prepare('SELECT hash FROM downloads WHERE notified = 0 AND hash IS NOT NULL')
+		.all() as { hash: string }[];
+	if (!pending.length) return;
+	const list = await qbit.torrents({ hashes: pending.map((p) => p.hash) });
+	const present = new Set(list.map((t) => t.hash.toLowerCase()));
+	const done = list.filter((t) => t.progress >= 1).map((t) => t.hash.toLowerCase());
+	const gone = pending.map((p) => p.hash.toLowerCase()).filter((h) => !present.has(h));
+
+	const mark = db().prepare('UPDATE downloads SET notified = 1 WHERE lower(hash) = ?');
+	for (const h of gone) mark.run(h);
+	if (!done.length) return;
+	await jellyfin.refreshLibrary();
+	for (const h of done) mark.run(h);
+	console.log(`[jobs] ${done.length} download(s) finished – Jellyfin library refresh requested`);
+}

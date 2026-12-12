@@ -1,0 +1,32 @@
+# Generic compose file – everything machine-specific lives in .env.
+services:
+  media-discovery:
+    build: .
+    image: media-discovery:latest
+    container_name: media-discovery
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PORT: 3000
+      # Where the library folder is mounted inside the container (see volumes below).
+      # Put `LIBRARY_MOUNT=` (empty) in .env to list folders through qBittorrent 5+ instead.
+      LIBRARY_MOUNT: ${LIBRARY_MOUNT-/library}
+    ports:
+      - "${HOST_PORT:-3000}:3000"
+    volumes:
+      - media-discovery-data:/data
+      # Read-only view of the folder you pick download locations from.
+      # Source = LIBRARY_HOST_PATH, or LIBRARY_ROOT when that's also the host path
+      # (true when qBittorrent runs natively on the same machine, e.g. T:/ on Windows).
+      - type: bind
+        source: ${LIBRARY_HOST_PATH:-${LIBRARY_ROOT:-./library}}
+        target: /library
+        read_only: true
+        bind:
+          create_host_path: true
+    extra_hosts:
+      # Reach qBittorrent / Jellyfin on the host as host.docker.internal (needed on Linux).
+      - "host.docker.internal:host-gateway"
+
+volumes:
+  media-discovery-data:

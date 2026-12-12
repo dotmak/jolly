@@ -1,0 +1,111 @@
+import { DatabaseSync } from 'node:sqlite';
+import { mkdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { cfg } from './config';
+
+let instance: DatabaseSync | null = null;
+
+const SCHEMA = `
+PRAGMA journal_mode = WAL;
+PRAGMA synchronous = NORMAL;
+PRAGMA busy_timeout = 5000;
+
+CREATE TABLE IF NOT EXISTS kv (
+	key TEXT PRIMARY KEY,
+	value TEXT NOT NULL,
+	expires_at INTEGER
+);
+
+-- one row per FileList API call, used to enforce the hourly limit across restarts
+CREATE TABLE IF NOT EXISTS fl_calls (ts INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS fl_calls_ts ON fl_calls(ts);
+
+-- cached search results (key = imdb:tt123 / imdb:tt123:s2 / name:tv:foo)
+CREATE TABLE IF NOT EXISTS fl_search (
+	key TEXT PRIMARY KEY,
+	results TEXT NOT NULL,
+	fetched_at INTEGER NOT NULL
+);
+
+-- every torrent we have seen (search + latest), incl. the private download link
+CREATE TABLE IF NOT EXISTS fl_torrents (
+	id INTEGER PRIMARY KEY,
+	imdb TEXT,
+	data TEXT NOT NULL,
+	seen_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS fl_torrents_imdb ON fl_torrents(imdb);
+
+-- torrents sent to qBittorrent from this app
+CREATE TABLE IF NOT EXISTS downloads (
+	torrent_id INTEGER PRIMARY KEY,
+	hash TEXT,
+	name TEXT NOT NULL,
+	imdb TEXT,
+	tmdb_id INTEGER,
+	media_type TEXT,
+	save_path TEXT,
+	added_at INTEGER NOT NULL,
+	notified INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS downloads_hash ON downloads(hash);
+`;
+
+export function db(): DatabaseSync {
+	if (instance) return instance;
+	const dir = resolve(cfg().dataDir);
+	mkdirSync(dir, { recursive: true });
+	const d = new DatabaseSync(join(dir, 'media-discovery.db'));
+	d.exec(SCHEMA);
+	instance = d;
+	return d;
+}
+
+export function kvGet<T>(key: string): T | undefined {
+	const row = db().prepare('SELECT value, expires_at FROM kv WHERE key = ?').get(key) as
+		| { value: string; expires_at: number | null }
+		| undefined;
+	if (!row) return undefined;
+	if (row.expires_at !== null && row.expires_at < Date.now()) return undefined;
+	return JSON.parse(row.value) as T;
+}
+
+export function kvSet(key: string, value: unknown, ttlMs?: number): void {
+	db()
+		.prepare(
+			`INSERT INTO kv (key, value, expires_at) VALUES (?, ?, ?)
+			 ON CONFLICT(key) DO UPDATE SET value = excluded.value, expires_at = excluded.expires_at`
+		)
+		.run(key, JSON.stringify(value ?? null), ttlMs ? Date.now() + ttlMs : null);
+}
+
+export function kvDelete(key: string): void {
+	db().prepare('DELETE FROM kv WHERE key = ?').run(key);
+}
+
+const inflight = new Map<string, Promise<unknown>>();
+
+/** Read-through cache backed by SQLite, with de-duplication of concurrent loads. */
+export async function cached<T>(key: string, ttlMs: number, load: () => Promise<T>): Promise<T> {
+	const hit = kvGet<T>(key);
+	if (hit !== undefined) return hit;
+	const pending = inflight.get(key);
+	if (pending) return pending as Promise<T>;
+	const p = load()
+		.then((value) => {
+			kvSet(key, value, ttlMs);
+			return value;
+		})
+		.finally(() => inflight.delete(key));
+	inflight.set(key, p);
+	return p;
+}
+
+export function cleanup(): void {
+	const now = Date.now();
+	const d = db();
+	d.prepare('DELETE FROM kv WHERE expires_at IS NOT NULL AND expires_at < ?').run(now);
+	d.prepare('DELETE FROM fl_calls WHERE ts < ?').run(now - 2 * 3600_000);
+	d.prepare('DELETE FROM fl_torrents WHERE seen_at < ?').run(now - 60 * 86400_000);
+	d.prepare('DELETE FROM fl_search WHERE fetched_at < ?').run(now - 14 * 86400_000);
+}
