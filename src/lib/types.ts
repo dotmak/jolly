@@ -181,6 +181,27 @@ export interface LatestResponse {
 	rate: RateStatus;
 }
 
+/** What this app has sent to qBittorrent for one title, per season (from the download history). */
+export interface OwnedSeason {
+	season: number;
+	/** episodes TMDB lists for the season (0 = unknown) */
+	total: number;
+	/** episodes aired so far (= total for finished seasons) */
+	aired: number;
+	/** a season pack was sent, or every aired episode */
+	full: boolean;
+	/** single episodes sent */
+	episodes: number[];
+	/** lowest download progress (0–1) among its torrents still in qBittorrent; null = none left there */
+	progress: number | null;
+}
+
+export interface Owned {
+	seasons: OwnedSeason[];
+	/** movies: progress like above (null progress = sent, but no longer in qBittorrent); null = never sent */
+	movie: { progress: number | null } | null;
+}
+
 export interface DownloadItem {
 	hash: string;
 	name: string;

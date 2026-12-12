@@ -82,7 +82,9 @@
 		const auto = prefs.autoCheck;
 		const all = filtering;
 		const loaded = items.map((i) => i.imdb).filter((x): x is string => !!x);
-		if (!flOn || !auto) return;
+		// Off by default: badges come from the free cache, and opening a title searches FileList.
+		// Turning "Only on FileList" on is an explicit request, so it checks what's loaded.
+		if (!flOn || (!auto && !all)) return;
 		const ctrl = new AbortController();
 		const t = setTimeout(() => {
 			const targets = all ? loaded : [...visible];

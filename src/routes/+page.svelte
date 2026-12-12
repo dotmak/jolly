@@ -148,13 +148,13 @@
 			bind:checked={prefs.onlyAvailable}
 			label="Only on FileList"
 			disabled={!flOn}
-			title="Hide titles that are not (yet known to be) on FileList"
+			title="Hide titles that aren't on FileList. Checks every loaded title (1 API call each, results kept 3 days), so it shows fewer titles and uses more requests."
 		/>
 		<Switch
 			bind:checked={prefs.autoCheck}
 			label="Auto-check FileList"
 			disabled={!flOn}
-			title="Search FileList for titles on screen (1 API call each, results kept 3 days). Uses at most {app.status?.rate?.autoLimit ?? 50} calls per hour."
+			title="Off: badges show what's already known for free, and opening a title checks FileList. On: also search FileList for titles on screen (1 API call each, results kept 3 days, at most {app.status?.rate?.autoLimit ?? 50} calls per hour)."
 		/>
 	</div>
 </div>

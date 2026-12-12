@@ -31,7 +31,7 @@ TMDB (popular per platform) ─► IMDb id ─► FileList search ─► pick fo
 - Every call is counted in SQLite, so the limit holds across restarts. The header shows how many calls are left.
 - Search results are cached (12 h by default). A *Refresh* within 2 minutes of the last fetch is ignored.
 - A background poll of *latest torrents* (2 calls every 30 min) fills an index that powers the badges without spending searches.
-- Automatic availability checks only search posters that are actually on screen, one at a time, and use at most `FILELIST_AUTO_LIMIT` calls per hour (default 50), so manual searches still work. Their results are trusted for `FILELIST_AVAILABILITY_HOURS` (default 72).
+- By default posters only show what's already known (free), and FileList is searched when you **open a title**. *Auto-check FileList* (off by default) also searches posters on screen, one at a time, using at most `FILELIST_AUTO_LIMIT` calls per hour (default 50), so manual searches still work. Results are trusted for `FILELIST_AVAILABILITY_HOURS` (default 72). *Only on FileList* (also off by default) checks every loaded title so it can hide the rest.
 - Following: new episodes are matched against uploads the app has already seen (free). Only if an aired episode is still missing does it spend one search for that series. That happens at most every 2 h while the episode is fresh and every 12 h after that, and counts toward `FILELIST_AUTO_LIMIT`.
 - If FileList returns 429, or rejects your credentials, all calls pause for 15 or 10 minutes, so a wrong passkey can't get your account banned.
 

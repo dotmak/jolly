@@ -13,6 +13,7 @@
 	import type { SearchResponse, TitleDetails } from '$lib/types';
 	import FollowPanel from './FollowPanel.svelte';
 	import NyaaSection from './NyaaSection.svelte';
+	import OwnedSeasons from './OwnedSeasons.svelte';
 	import Icon from './Icon.svelte';
 	import TorrentList from './TorrentList.svelte';
 
@@ -190,7 +191,9 @@
 								{#if d.type === 'tv' && d.seasons.length}<span>{d.seasons.length} season{d.seasons.length === 1 ? '' : 's'}</span>{/if}
 								{#if d.genres.length}<span>{d.genres.slice(0, 3).join(' · ')}</span>{/if}
 								{#if d.inLibrary}<span class="tag blue">In Jellyfin</span>{/if}
+								{#if d.type === 'movie'}<OwnedSeasons {d} />{/if}
 							</div>
+							{#if d.type === 'tv'}<OwnedSeasons {d} />{/if}
 							{#if d.lastEpisode || d.nextEpisode}
 								<div class="episodes">
 									{#if d.lastEpisode}
