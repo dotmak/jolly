@@ -120,7 +120,7 @@
 	<div class="rows">{#each Array(4) as _, i (i)}<div class="skeleton ph"></div>{/each}</div>
 {:else if !list.length}
 	<div class="empty">
-		{scope === 'app' ? 'Nothing sent from Media Discovery yet. Find something on Discover and hit Download.' : 'qBittorrent has no torrents.'}
+		{scope === 'app' ? 'Nothing sent from Jolly yet. Find something on Discover and hit Download.' : 'qBittorrent has no torrents.'}
 	</div>
 {:else}
 	<div class="rows">

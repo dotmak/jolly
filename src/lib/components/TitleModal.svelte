@@ -10,7 +10,7 @@
 	import { saveDialog } from '$lib/state/save.svelte';
 	import { loadSettings, settings } from '$lib/state/settings.svelte';
 	import { toast } from '$lib/state/toast.svelte';
-	import type { SearchResponse, TitleDetails } from '$lib/types';
+	import type { Owned, SearchResponse, TitleDetails } from '$lib/types';
 	import FollowPanel from './FollowPanel.svelte';
 	import NyaaSection from './NyaaSection.svelte';
 	import OwnedSeasons from './OwnedSeasons.svelte';
@@ -136,6 +136,32 @@
 		if (tabbed && !tabPicked && result && !result.torrents.length && nyaaCount) tab = 'nyaa';
 	});
 
+	// ---- what's already downloaded (download history + live qBittorrent progress) -----------
+	// Local data + one qBittorrent call, so refreshing while the page is open is cheap; it also
+	// picks up downloads started from this page.
+	let owned = $state<Owned | null>(null);
+	$effect(() => {
+		const d = details;
+		if (!d || !app.status?.configured.qbit) return;
+		let stopped = false;
+		let timer: ReturnType<typeof setTimeout>;
+		const load = async () => {
+			try {
+				const r = await api<Owned>(`/api/owned/${d.type}/${d.id}`);
+				if (!stopped) owned = r;
+			} catch {
+				/* keep the last result */
+			}
+			if (!stopped) timer = setTimeout(load, 10_000);
+		};
+		owned = null;
+		void load();
+		return () => {
+			stopped = true;
+			clearTimeout(timer);
+		};
+	});
+
 	let nameLoading = $state(false);
 	async function searchByName() {
 		const d = details;
@@ -191,9 +217,9 @@
 								{#if d.type === 'tv' && d.seasons.length}<span>{d.seasons.length} season{d.seasons.length === 1 ? '' : 's'}</span>{/if}
 								{#if d.genres.length}<span>{d.genres.slice(0, 3).join(' · ')}</span>{/if}
 								{#if d.inLibrary}<span class="tag blue">In Jellyfin</span>{/if}
-								{#if d.type === 'movie'}<OwnedSeasons {d} />{/if}
+								{#if d.type === 'movie'}<OwnedSeasons {d} {owned} />{/if}
 							</div>
-							{#if d.type === 'tv'}<OwnedSeasons {d} />{/if}
+							{#if d.type === 'tv'}<OwnedSeasons {d} {owned} />{/if}
 							{#if d.lastEpisode || d.nextEpisode}
 								<div class="episodes">
 									{#if d.lastEpisode}
@@ -272,6 +298,7 @@
 								tmdbId={d.id}
 								seasons={d.seasons}
 								airing={d.type === 'tv' ? airingSeasons(d) : []}
+								{owned}
 								onseason={d.imdb ? deepSeason : undefined}
 								{seasonLoading}
 							/>

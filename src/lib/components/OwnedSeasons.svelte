@@ -1,34 +1,8 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
-	import { api } from '$lib/api';
 	import { episodeRanges } from '$lib/release';
-	import { app } from '$lib/state/app.svelte';
 	import type { Owned, OwnedSeason, TitleDetails } from '$lib/types';
 
-	let { d }: { d: TitleDetails } = $props();
-
-	let owned = $state<Owned | null>(null);
-
-	// Local data + one qBittorrent call, so refreshing while the page is open is cheap.
-	// It also picks up downloads started from this page.
-	onMount(() => {
-		if (!app.status?.configured.qbit) return;
-		let stopped = false;
-		let timer: ReturnType<typeof setTimeout>;
-		const load = async () => {
-			try {
-				owned = await api<Owned>(`/api/owned/${d.type}/${d.id}`);
-			} catch {
-				/* keep the last result */
-			}
-			if (!stopped) timer = setTimeout(load, 10_000);
-		};
-		void load();
-		return () => {
-			stopped = true;
-			clearTimeout(timer);
-		};
-	});
+	let { d, owned }: { d: TitleDetails; owned: Owned | null } = $props();
 
 	const bySeason = $derived(new Map((owned?.seasons ?? []).map((s) => [s.season, s])));
 	const realSeasons = $derived(d.seasons.filter((s) => s.number > 0).map((s) => s.number));
@@ -96,6 +70,6 @@
 	}
 	.s.none { color: var(--muted); opacity: 0.55; font-weight: 500; }
 	.s.done { color: var(--green); background: var(--green-soft); border-color: transparent; }
-	.s.busy { color: var(--blue, #6aa8ff); background: rgba(106, 168, 255, 0.14); border-color: transparent; }
-	.s.part { color: var(--amber, #f0b429); background: rgba(240, 180, 41, 0.14); border-color: transparent; }
+	.s.busy { color: var(--blue); background: rgba(96, 165, 250, 0.14); border-color: transparent; }
+	.s.part { color: var(--amber); background: rgba(251, 191, 36, 0.14); border-color: transparent; }
 </style>

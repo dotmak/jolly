@@ -1,9 +1,9 @@
-# Generic compose file – everything machine-specific lives in .env.
+# Jolly – generic compose file. Everything machine-specific lives in .env.
 services:
-  media-discovery:
+  jolly:
     build: .
-    image: media-discovery:latest
-    container_name: media-discovery
+    image: jolly:latest
+    container_name: jolly
     restart: unless-stopped
     env_file: .env
     environment:
@@ -15,7 +15,7 @@ services:
       # HOST_BIND (optional) limits it to one host address, e.g. 127.0.0.1 or the LAN IP.
       - '${HOST_BIND:-}${HOST_BIND:+:}${HOST_PORT:-3000}:3000'
     volumes:
-      - media-discovery-data:/data
+      - jolly-data:/data
       # Read-only view of the folder you pick download locations from.
       # Source = LIBRARY_HOST_PATH, or LIBRARY_ROOT when that's also the host path
       # (true when qBittorrent runs natively on the same machine, e.g. T:/ on Windows).
@@ -30,4 +30,6 @@ services:
       - 'host.docker.internal:host-gateway'
 
 volumes:
-  media-discovery-data:
+  # Fixed name, so it's "jolly-data" whatever folder the project is in.
+  jolly-data:
+    name: jolly-data

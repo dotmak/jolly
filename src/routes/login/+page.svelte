@@ -33,7 +33,7 @@
 	<form class="card" onsubmit={submit}>
 		<div class="brand">
 			<span class="logo"><Icon name="play" size={18} /></span>
-			<h1>Media Discovery</h1>
+			<h1>Jolly</h1>
 		</div>
 		<label>
 			<span>Username</span>

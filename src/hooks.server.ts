@@ -22,7 +22,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	// FileList requires auto-download tools to be password protected, so refuse to run open by accident.
 	if (!a.disabled && !a.password) {
 		return new Response(
-			'Media Discovery: set APP_PASSWORD in your environment (or AUTH_DISABLED=true if you really want no login).',
+			'Jolly: set APP_PASSWORD in your environment (or AUTH_DISABLED=true if you really want no login).',
 			{ status: 503, headers: { 'content-type': 'text/plain; charset=utf-8' } }
 		);
 	}

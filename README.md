@@ -1,4 +1,4 @@
-# Media Discovery
+# Jolly
 
 Browse what's popular on Netflix, HBO Max, Disney+ and other platforms, see what's available on **FileList**, and send it to **qBittorrent** with one click, into the folder you choose, ready for **Jellyfin**.
 
@@ -181,10 +181,10 @@ Other devices on your home Wi-Fi open **`http://<computer-ip>:3000`**, for examp
 - **Windows.** First make sure your network is **Private**: *Settings → Network & internet → Wi-Fi (or Ethernet) → your network → Private*. Then open **PowerShell as administrator** (right-click Start → *Terminal (Admin)*) and paste:
 
   ```powershell
-  New-NetFirewallRule -DisplayName "Media Discovery" -Direction Inbound -Protocol TCP -LocalPort 3000 -Action Allow -Profile Private -RemoteAddress LocalSubnet
+  New-NetFirewallRule -DisplayName "Jolly" -Direction Inbound -Protocol TCP -LocalPort 3000 -Action Allow -Profile Private -RemoteAddress LocalSubnet
   ```
 
-  This only lets in devices on your own home network. To undo it: `Remove-NetFirewallRule -DisplayName "Media Discovery"`.
+  This only lets in devices on your own home network. To undo it: `Remove-NetFirewallRule -DisplayName "Jolly"`.
 
 - **Linux.** Nothing to do. Docker opens the port itself. Note that `ufw`/`firewalld` rules don't apply to Docker ports; see [Linux: keep it on the home network only](#linux-keep-it-on-the-home-network-only) if the machine is also reachable from the internet.
 
@@ -228,11 +228,11 @@ docker compose down                         # stop it (your data is kept)
 
 ### Your data
 
-Followed series, download history, cache and remembered folders are kept in the Docker volume `media-discovery-data`. Updates, rebuilds and `down` keep it.
+Followed series, download history, cache and remembered folders are kept in the Docker volume `jolly-data`. Updates, rebuilds and `down` keep it.
 
 ```bash
-# back up to media-discovery-data.tgz in the current folder
-docker run --rm -v media-discovery-data:/data -v "$PWD":/backup alpine tar czf /backup/media-discovery-data.tgz -C /data .
+# back up to jolly-data.tgz in the current folder
+docker run --rm -v jolly-data:/data -v "$PWD":/backup alpine tar czf /backup/jolly-data.tgz -C /data .
 # start completely fresh (deletes followed series, history and cache!)
 docker compose down -v
 ```
@@ -258,8 +258,8 @@ With qBittorrent 5.0 or newer you can skip the mount entirely: set `LIBRARY_MOUN
 Only `.env` changes. Remembered folders are stored relative to `LIBRARY_ROOT`, so they keep working if the folder layout inside it stays the same. Move your data with the backup command above, then restore it on the new machine:
 
 ```bash
-docker volume create media-discovery-data
-docker run --rm -v media-discovery-data:/data -v "$PWD":/backup alpine tar xzf /backup/media-discovery-data.tgz -C /data
+docker volume create jolly-data
+docker run --rm -v jolly-data:/data -v "$PWD":/backup alpine tar xzf /backup/jolly-data.tgz -C /data
 ```
 
 ### Linux: keep it on the home network only
@@ -308,7 +308,7 @@ npm run dev            # http://localhost:5173
 npm run check          # type-check
 ```
 
-Requires Node 22.13+ (uses the built-in `node:sqlite`). Data (cache, API call log, download history, remembered folders) lives in `DATA_DIR` (`./data` locally, the `media-discovery-data` volume in Docker).
+Requires Node 22.13+ (uses the built-in `node:sqlite`). Data (cache, API call log, download history, remembered folders) lives in `DATA_DIR` (`./data` locally, the `jolly-data` volume in Docker).
 
 **Stack**: SvelteKit 2 + Svelte 5 (runes) with the Node adapter. One container, no external database.
 

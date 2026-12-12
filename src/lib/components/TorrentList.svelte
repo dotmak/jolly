@@ -5,21 +5,23 @@
 	import { ago, bytes } from '$lib/format';
 	import {
 		RES_RANK,
-		describeParts,
+		describePlan,
 		episodeGroups,
 		episodeRanges,
 		guessMediaType,
 		scoreTorrent,
 		seasonLabel,
+		seasonRanges,
 		seriesPlans,
 		type EpisodeGroup,
+		type Have,
 		type SeriesPlan
 	} from '$lib/release';
 	import { app } from '$lib/state/app.svelte';
 	import { follow, follows, followsState, loadFollows } from '$lib/state/follows.svelte';
 	import { lastSent, requestSave } from '$lib/state/save.svelte';
 	import { toast } from '$lib/state/toast.svelte';
-	import type { AddResult, DownloadItem, MediaType, Resolution, Season, TorrentInfo } from '$lib/types';
+	import type { AddResult, DownloadItem, MediaType, Owned, Resolution, Season, TorrentInfo } from '$lib/types';
 	import Icon from './Icon.svelte';
 
 	type SortMode = 'best' | 'episode' | 'seeders' | 'newest' | 'size';
@@ -32,7 +34,8 @@
 		compact = false,
 		onseason,
 		seasonLoading = null,
-		airing = []
+		airing = [],
+		owned = null
 	}: {
 		torrents: TorrentInfo[];
 		mediaType?: MediaType | null;
@@ -43,6 +46,8 @@
 		seasonLoading?: number | null;
 		/** seasons still airing (episodes released one by one) */
 		airing?: number[];
+		/** what's already downloaded for this title, so "Whole series" skips it */
+		owned?: Owned | null;
 	} = $props();
 
 	const preferred = $derived<Resolution>(app.status?.preferredResolution ?? '1080p');
@@ -248,21 +253,42 @@
 
 	// ---- whole series: every season at one quality ----------------------------------------
 	const realSeasons = $derived(seasons.filter((s) => s.number > 0));
+	/** already downloaded (any quality) – those seasons/episodes are skipped */
+	const have = $derived<Have>({
+		seasons: new Set((owned?.seasons ?? []).filter((s) => s.full).map((s) => s.season)),
+		episodes: new Map((owned?.seasons ?? []).map((s) => [s.season, new Set(s.episodes)]))
+	});
 	const plans = $derived(
-		isTv && tmdbId && realSeasons.length >= 2 ? seriesPlans(torrents, realSeasons, airing, preferred) : []
+		isTv && tmdbId && realSeasons.length >= 2 ? seriesPlans(torrents, realSeasons, airing, preferred, have) : []
 	);
-	/** plan waiting for the "also follow?" answer */
-	let askFollow = $state<SeriesPlan | null>(null);
+	const planKey = (p: SeriesPlan) => p.resolution ?? 'best';
+	const planName = (p: SeriesPlan) => p.resolution ?? 'Best available';
+	/** seasons of a plan not sent yet, for the button text */
+	const leftSeasons = (p: SeriesPlan) =>
+		p.parts
+			.filter((part) => {
+				const ts = p.torrents.filter((t) => partHas(part, t));
+				return ts.some((t) => !isSent(t));
+			})
+			.flatMap((part) => Array.from({ length: part.seasonEnd - part.season + 1 }, (_, i) => part.season + i));
+	const partHas = (part: SeriesPlan['parts'][number], t: TorrentInfo) =>
+		t.release.resolution === part.resolution &&
+		(t.release.season === null ? part.kind === 'pack' : t.release.season >= part.season && t.release.season <= part.seasonEnd);
+
+	/** plan waiting for the "also follow?" answer (by key – plans are rebuilt as downloads progress) */
+	let askFollow = $state<string | null>(null);
 
 	function downloadSeries(p: SeriesPlan) {
-		if (p.airing.length && canFollow && !following) askFollow = p;
+		if (p.airing.length && canFollow && !following) askFollow = planKey(p);
 		else void runSeries(p, false);
 	}
 
 	async function runSeries(p: SeriesPlan, andFollow: boolean) {
 		askFollow = null;
-		const r = await sendBatch(`series:${p.resolution}`, p.torrents, `the series (${p.resolution})`);
-		if (r && andFollow) await followAfter(p.resolution, r.location);
+		const r = await sendBatch(`series:${planKey(p)}`, p.torrents, `the series (${planName(p)})`);
+		// a mixed plan follows in the quality of its airing season
+		const res = p.resolution ?? p.parts.find((x) => x.airing)?.resolution ?? preferred;
+		if (r && andFollow) await followAfter(res, r.location);
 	}
 
 	// ---- "also follow": keep downloading future episodes in the same quality --------------
@@ -298,16 +324,22 @@
 {#if !compact && plans.length}
 	<div class="airing series">
 		<h4 class="ahead">Whole series</h4>
-		{#each plans as p (p.resolution)}
+		{#each plans as p (planKey(p))}
 			{@const left = p.torrents.filter((t) => !isSent(t))}
-			{@const key = `series:${p.resolution}`}
+			{@const key = `series:${planKey(p)}`}
 			{@const size = left.reduce((s, t) => s + t.size, 0)}
-			<div class="agroup" class:pref={p.resolution === preferred}>
+			{@const todo = leftSeasons(p)}
+			<div class="agroup" class:pref={p.resolution === preferred || !p.resolution}>
 				<div class="ainfo">
-					<span class="tag accent">{p.resolution}</span>
-					<span class="eps">{describeParts(p.parts)}</span>
-					{#if p.airing.length}<span class="tag blue">S{p.airing.join(', S')} airing</span>{/if}
-					{#if p.missing.length}<span class="range" title="Nothing at this quality on FileList">missing S{p.missing.join(', S')}</span>{/if}
+					<span class="tag accent">{planName(p)}</span>
+					<span class="eps">{describePlan(p)}</span>
+					{#if p.airing.length}<span class="tag blue">{seasonRanges(p.airing)} airing</span>{/if}
+					{#if p.have.length}<span class="tag green" title="Already downloaded – skipped">✓ have {seasonRanges(p.have)}</span>{/if}
+					{#if p.missing.length}
+						<span class="range" title={p.resolution ? `No ${p.resolution} release on FileList for these seasons` : 'Not on FileList in any quality'}>
+							{p.resolution ? `no ${p.resolution} for` : 'not available:'} {seasonRanges(p.missing)}
+						</span>
+					{/if}
 				</div>
 				{#if bulkKey === key}
 					<button class="btn sm" disabled><span class="spinner"></span> Sending {bulkDone + 1}/{left.length + bulkDone}</button>
@@ -319,19 +351,19 @@
 						onclick={() => downloadSeries(p)}
 						disabled={!qbitOn || !!bulkKey}
 						title={qbitOn
-							? `${left.length} torrent${left.length === 1 ? '' : 's'}: season packs where available, otherwise the best ${p.resolution} release of each episode`
+							? `${left.length} torrent${left.length === 1 ? '' : 's'}: season packs where available, otherwise the best release of each episode`
 							: 'qBittorrent is not configured'}
 					>
 						<Icon name="download" size={14} />
-						{left.length === p.torrents.length ? 'Download series' : `Download ${left.length} more`}
+						Download {todo.length ? seasonRanges(todo) : `${left.length}`}
 						<span class="asize">{bytes(size)}</span>
 					</button>
 				{/if}
 			</div>
-			{#if askFollow === p}
+			{#if askFollow === planKey(p)}
 				<div class="ask">
 					<p>
-						S{p.airing.join(', S')} is still airing. Follow the series so new episodes download automatically in {p.resolution}?
+						{seasonRanges(p.airing)} is still airing. Follow the series so new episodes download automatically in {p.resolution ?? p.parts.find((x) => x.airing)?.resolution ?? preferred}?
 					</p>
 					<div class="ask-btns">
 						<button class="btn sm primary" onclick={() => runSeries(p, true)}>Download &amp; follow</button>

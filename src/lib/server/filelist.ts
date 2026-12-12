@@ -11,7 +11,7 @@ import { HttpError, errMsg, normImdb, sleep } from './http';
 
 const HOUR = 3600_000;
 const MIN_GAP_MS = 400; // spacing between consecutive API calls
-const UA = 'media-discovery/1.0';
+const UA = 'Jolly/1.0';
 
 /** Torrent as stored server-side. `downloadLink` contains the passkey and never leaves the server. */
 export interface StoredTorrent extends Omit<TorrentInfo, 'added'> {

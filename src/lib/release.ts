@@ -271,20 +271,30 @@ export interface SeriesPart {
 }
 
 export interface SeriesPlan {
-	resolution: Resolution;
+	/** one quality, or null for the "best available" mix */
+	resolution: Resolution | null;
 	torrents: TorrentInfo[];
-	parts: SeriesPart[];
-	/** seasons with nothing at this resolution */
+	parts: (SeriesPart & { resolution: Resolution })[];
+	/** seasons with nothing to download (at this quality) */
 	missing: number[];
+	/** seasons skipped because they're already downloaded */
+	have: number[];
 	/** airing seasons included in the plan */
 	airing: number[];
+}
+
+/** What's already downloaded: complete seasons, and single episodes per season. */
+export interface Have {
+	seasons: Set<number>;
+	episodes: Map<number, Set<number>>;
 }
 
 export function seriesPlans(
 	torrents: TorrentInfo[],
 	seasons: Season[],
 	airing: number[],
-	preferred: Resolution
+	preferred: Resolution,
+	have: Have = { seasons: new Set(), episodes: new Map() }
 ): SeriesPlan[] {
 	const fromTorrents = torrents
 		.map((t) => t.release.season)
@@ -295,82 +305,142 @@ export function seriesPlans(
 	if (!numbers.length) return [];
 	const totalOf = (n: number) => seasons.find((s) => s.number === n)?.episodes ?? 0;
 	const isAiring = (n: number) => airing.includes(n);
-	const resolutions = [...new Set(torrents.map((t) => t.release.resolution).filter((r): r is Resolution => !!r))];
+	const resolutions = [...new Set(torrents.map((t) => t.release.resolution).filter((r): r is Resolution => !!r))].sort(
+		(a, b) => RES_RANK[b] - RES_RANK[a]
+	);
+	const usable = torrents.filter((t) => t.release.resolution && t.release.source !== 'CAM');
+	const isPack = (t: TorrentInfo) => {
+		const r = t.release;
+		if (!r.pack) return false;
+		// "Complete" packs without season numbers are only trusted for single-season shows.
+		if (r.season === null) return numbers.length === 1 && !isAiring(numbers[0]);
+		for (let s = r.season; s <= (r.seasonEnd ?? r.season); s++) if (isAiring(s)) return false;
+		return true;
+	};
 
-	const plans: SeriesPlan[] = [];
-	for (const resolution of resolutions) {
-		const atRes = torrents.filter((t) => t.release.resolution === resolution && t.release.source !== 'CAM');
-		const packs = atRes.filter((t) => {
-			const r = t.release;
-			if (!r.pack) return false;
-			// "Complete" packs without season numbers are only trusted for single-season shows.
-			if (r.season === null) return numbers.length === 1 && !isAiring(numbers[0]);
-			for (let s = r.season; s <= (r.seasonEnd ?? r.season); s++) if (isAiring(s)) return false;
-			return true;
-		});
+	/** Plan every season, trying the qualities in `order` for each one. */
+	function build(order: Resolution[]): SeriesPlan {
 		const covered = new Set<number>();
-		const parts: SeriesPart[] = [];
+		const parts: SeriesPlan['parts'] = [];
 		const picked: TorrentInfo[] = [];
 		const missing: number[] = [];
+		const haveList: number[] = [];
 
 		for (const s of numbers) {
 			if (covered.has(s)) continue;
-			// packs covering this season without re-downloading a season already picked
+			if (have.seasons.has(s)) {
+				haveList.push(s);
+				continue;
+			}
 			const span = (t: TorrentInfo) => {
 				const a = t.release.season ?? s;
 				const b = t.release.season === null ? s : (t.release.seasonEnd ?? a);
 				return [a, b] as const;
 			};
-			let best: TorrentInfo | null = null;
-			let bestSpan = 0;
-			for (const t of packs) {
+			const overlaps = (t: TorrentInfo, set: Set<number>) => {
 				const [a, b] = span(t);
-				if (s < a || s > b) continue;
-				let clash = false;
-				for (let x = a; x <= b; x++) if (covered.has(x)) clash = true;
-				if (clash) continue;
-				const n = b - a + 1;
-				// seeded first, then the pack covering more seasons, then the usual score
-				let wins: boolean;
-				if (!best) wins = true;
-				else if ((t.seeders > 0) !== (best.seeders > 0)) wins = t.seeders > 0;
-				else if (n !== bestSpan) wins = n > bestSpan;
-				else wins = scoreTorrent(t, preferred) > scoreTorrent(best, preferred);
-				if (wins) {
-					best = t;
-					bestSpan = n;
+				for (let x = a; x <= b; x++) if (set.has(x)) return true;
+				return false;
+			};
+			let done = false;
+			for (const resolution of order) {
+				const atRes = usable.filter((t) => t.release.resolution === resolution);
+				// Packs: never re-download a season already picked; avoid ones already downloaded too.
+				let best: TorrentInfo | null = null;
+				let bestSpan = 0;
+				for (const avoidHave of [true, false]) {
+					for (const t of atRes) {
+						if (!isPack(t)) continue;
+						const [a, b] = span(t);
+						if (s < a || s > b || overlaps(t, covered) || (avoidHave && overlaps(t, have.seasons))) continue;
+						const n = b - a + 1;
+						// seeded first, then the pack covering more seasons, then the usual score
+						let wins: boolean;
+						if (!best) wins = true;
+						else if ((t.seeders > 0) !== (best.seeders > 0)) wins = t.seeders > 0;
+						else if (n !== bestSpan) wins = n > bestSpan;
+						else wins = scoreTorrent(t, preferred) > scoreTorrent(best, preferred);
+						if (wins) {
+							best = t;
+							bestSpan = n;
+						}
+					}
+					if (best) break;
+				}
+				const takePack = (t: TorrentInfo) => {
+					const [a, b] = span(t);
+					for (let x = a; x <= b; x++) covered.add(x);
+					picked.push(t);
+					parts.push({ season: a, seasonEnd: b, kind: 'pack', episodes: [], total: totalOf(a), airing: false, resolution });
+				};
+				if (best && best.seeders > 0) {
+					takePack(best);
+					done = true;
+					break;
+				}
+				// Single episodes, minus the ones already downloaded.
+				const owned = have.episodes.get(s);
+				const g = episodeGroups(atRes, [s], preferred).find((x) => x.resolution === resolution);
+				const eps = (g?.episodes ?? []).filter((e) => !owned?.has(e));
+				if (g && eps.length) {
+					const want = new Set(eps);
+					const list = g.torrents.filter((t) => {
+						const r = t.release;
+						for (let e = r.episode!; e <= (r.episodeEnd ?? r.episode!); e++) if (want.has(e)) return true;
+						return false;
+					});
+					covered.add(s);
+					picked.push(...list.filter((t) => !picked.includes(t)));
+					parts.push({ season: s, seasonEnd: s, kind: 'episodes', episodes: eps, total: totalOf(s), airing: isAiring(s), resolution });
+					done = true;
+					break;
+				}
+				if (best) {
+					// only an unseeded pack – still better than nothing
+					takePack(best);
+					done = true;
+					break;
 				}
 			}
-			if (best && best.seeders > 0) {
-				const [a, b] = span(best);
-				for (let x = a; x <= b; x++) covered.add(x);
-				picked.push(best);
-				parts.push({ season: a, seasonEnd: b, kind: 'pack', episodes: [], total: totalOf(a), airing: false });
-				continue;
-			}
-			const g = episodeGroups(atRes, [s], preferred).find((x) => x.resolution === resolution);
-			if (g?.torrents.length) {
-				covered.add(s);
-				picked.push(...g.torrents.filter((t) => !picked.includes(t)));
-				parts.push({ season: s, seasonEnd: s, kind: 'episodes', episodes: g.episodes, total: totalOf(s), airing: isAiring(s) });
-			} else if (best) {
-				// only an unseeded pack – still better than nothing
-				const [a, b] = span(best);
-				for (let x = a; x <= b; x++) covered.add(x);
-				picked.push(best);
-				parts.push({ season: a, seasonEnd: b, kind: 'pack', episodes: [], total: totalOf(a), airing: false });
-			} else missing.push(s);
+			if (!done) missing.push(s);
 		}
-		if (!picked.length) continue;
-		plans.push({
-			resolution,
+		return {
+			resolution: order.length === 1 ? order[0] : null,
 			torrents: picked,
 			parts,
 			missing,
+			have: haveList,
 			airing: parts.filter((p) => p.airing).map((p) => p.season)
-		});
+		};
 	}
-	return plans.sort((a, b) => RES_RANK[b.resolution] - RES_RANK[a.resolution]);
+
+	const plans = resolutions.map((r) => build([r])).filter((p) => p.torrents.length);
+
+	// "Best available": the preferred quality per season, falling back to lower ones, then higher.
+	if (plans.length > 1 && plans.every((p) => p.missing.length)) {
+		const order = [
+			...resolutions.filter((r) => RES_RANK[r] <= RES_RANK[preferred]),
+			...resolutions.filter((r) => RES_RANK[r] > RES_RANK[preferred]).reverse()
+		];
+		const mix = build(order);
+		const best = Math.max(...plans.map((p) => p.parts.length));
+		if (new Set(mix.parts.map((p) => p.resolution)).size > 1 && mix.parts.length > best) plans.unshift(mix);
+	}
+	return plans;
+}
+
+/** [1,2,3,5,7] → "S01–S03, S05, S07" */
+export function seasonRanges(list: number[]): string {
+	const s = (n: number) => `S${String(n).padStart(2, '0')}`;
+	const sorted = [...list].sort((a, b) => a - b);
+	const out: string[] = [];
+	for (let i = 0; i < sorted.length; i++) {
+		let j = i;
+		while (j + 1 < sorted.length && sorted[j + 1] === sorted[j] + 1) j++;
+		out.push(i === j ? s(sorted[i]) : `${s(sorted[i])}–${s(sorted[j])}`);
+		i = j;
+	}
+	return out.join(', ');
 }
 
 /** "S01–S03 pack, S04, S05 E01–E06" */
@@ -395,6 +465,18 @@ export function describeParts(parts: SeriesPart[]): string {
 	}
 	flush();
 	return out.join(', ');
+}
+
+/** One quality: "S08–S23". Mixed: "S01–S07 SD · S08–S23 1080p". */
+export function describePlan(p: SeriesPlan): string {
+	if (p.resolution) return describeParts(p.parts);
+	const groups: { resolution: Resolution; parts: SeriesPart[] }[] = [];
+	for (const part of p.parts) {
+		const last = groups.at(-1);
+		if (last && last.resolution === part.resolution) last.parts.push(part);
+		else groups.push({ resolution: part.resolution, parts: [part] });
+	}
+	return groups.map((g) => `${describeParts(g.parts)} ${g.resolution}`).join(' · ');
 }
 
 /** [1,2,3,5,7,8] → "E01–E03, E05, E07–E08" */

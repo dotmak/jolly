@@ -70,7 +70,7 @@
 		<div class="container bar">
 			<a href="/" class="brand">
 				<span class="logo"><Icon name="play" size={14} /></span>
-				<span class="name">Media Discovery</span>
+				<span class="name">Jolly</span>
 			</a>
 			<nav>
 				{#each nav as n (n.href)}

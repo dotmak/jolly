@@ -12,7 +12,7 @@ import { getSettings } from './settings';
  */
 
 const BASE = 'https://nyaa.si';
-const UA = 'media-discovery/1.0';
+const UA = 'Jolly/1.0';
 /** Nyaa torrent #123 is stored as id 10000000123 so it can't collide with FileList ids. */
 export const NYAA_ID_OFFSET = 10_000_000_000;
 const MIN_GAP_MS = 2000;
