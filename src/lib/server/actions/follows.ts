@@ -1,5 +1,5 @@
 import { better, parseRelease } from '$lib/release';
-import type { FollowInfo, FollowRequest, Resolution, TitleDetails } from '$lib/types';
+import type { FollowInfo, FollowRequest, Resolution, StoredTorrent, TitleDetails } from '$lib/types';
 import { configured } from '$lib/server/core/config';
 import { db } from '$lib/server/core/db';
 import { sendToQbit } from '$lib/server/actions/downloads';
@@ -110,10 +110,10 @@ const seriesRef = (r: Row, d: TitleDetails) => ({
 });
 
 /** FileList torrents we already know for this series at the wanted quality, single/multi-episode only. */
-function knownTorrents(imdb: string, resolution: Resolution): fl.StoredTorrent[] {
+function knownTorrents(imdb: string, resolution: Resolution): StoredTorrent[] {
 	const list = db().prepare('SELECT data FROM fl_torrents WHERE imdb = ?').all(imdb) as { data: string }[];
 	return list
-		.map((x) => JSON.parse(x.data) as fl.StoredTorrent)
+		.map((x) => JSON.parse(x.data) as StoredTorrent)
 		.filter(
 			(t) =>
 				t.release.resolution === resolution &&
@@ -133,7 +133,7 @@ async function grab(r: Row, missing: Ep[]): Promise<number> {
 	if (!r.imdb || !missing.length) return 0;
 	const res = r.resolution as Resolution;
 	const want = new Set(missing.map((m) => key(m.season, m.episode)));
-	const best = new Map<string, fl.StoredTorrent>();
+	const best = new Map<string, StoredTorrent>();
 	for (const t of knownTorrents(r.imdb, res)) {
 		const rel = t.release;
 		for (let e = rel.episode!; e <= (rel.episodeEnd ?? rel.episode!); e++) {

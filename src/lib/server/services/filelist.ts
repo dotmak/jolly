@@ -2,6 +2,8 @@ import type {
   Availability,
   MediaType,
   RateStatus,
+  SearchResult,
+  StoredTorrent,
   TorrentInfo,
 } from '$lib/types';
 import { bestResolution, parseRelease } from '$lib/release';
@@ -12,19 +14,6 @@ import { HttpError, errMsg, normImdb, sleep } from '$lib/server/core/http';
 const HOUR = 3600_000;
 const MIN_GAP_MS = 400; // spacing between consecutive API calls
 const UA = 'Jolly/1.0';
-
-/** Torrent as stored server-side. `downloadLink` contains the passkey and never leaves the server. */
-export interface StoredTorrent extends Omit<TorrentInfo, 'added'> {
-  downloadLink: string | null;
-}
-
-export interface SearchResult {
-  torrents: StoredTorrent[];
-  fetchedAt: number;
-  cached: boolean;
-  stale?: boolean;
-  warning?: string;
-}
 
 // ---------------------------------------------------------------------------
 // Rate limiting: every call is recorded in SQLite so the budget survives restarts.

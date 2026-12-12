@@ -13,16 +13,23 @@
 		scoreTorrent,
 		seasonLabel,
 		seasonRanges,
-		seriesPlans,
-		type EpisodeGroup,
-		type Have,
-		type SeriesPlan
+		seriesPlans
 	} from '$lib/release';
 	import { app } from '$lib/state/app.svelte';
 	import { follow, follows, followsState, loadFollows } from '$lib/state/follows.svelte';
 	import { lastSent, requestSave } from '$lib/state/save.svelte';
 	import { toast } from '$lib/state/toast.svelte';
-	import type { DownloadItem, MediaType, Owned, Resolution, Season, TorrentInfo } from '$lib/types';
+	import type {
+		DownloadItem,
+		EpisodeGroup,
+		Have,
+		MediaType,
+		Owned,
+		Resolution,
+		Season,
+		SeriesPlan,
+		TorrentInfo
+	} from '$lib/types';
 	import Icon from './Icon.svelte';
 
 	type SortMode = 'best' | 'episode' | 'seeders' | 'newest' | 'size';

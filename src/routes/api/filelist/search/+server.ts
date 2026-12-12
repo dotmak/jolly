@@ -1,4 +1,4 @@
-import type { MediaType, SearchResponse } from '$lib/types';
+import type { MediaType, SearchResponse, SearchResult } from '$lib/types';
 import * as fl from '$lib/server/services/filelist';
 import { HttpError, intParam, normImdb, route } from '$lib/server/core/http';
 
@@ -10,7 +10,7 @@ export const GET = route(async ({ url }): Promise<SearchResponse> => {
 	const refresh = p.get('refresh') === '1';
 	const kind = (['movie', 'tv'].includes(p.get('kind') ?? '') ? p.get('kind') : 'all') as MediaType | 'all';
 
-	let result: fl.SearchResult;
+	let result: SearchResult;
 	if (imdb) result = await fl.searchImdb(imdb, { season, refresh });
 	else if (q) result = await fl.searchName(q, kind, refresh);
 	else throw new HttpError('imdb or q is required', 400);

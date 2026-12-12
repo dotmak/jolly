@@ -1,5 +1,4 @@
-import type { ReleaseInfo, Resolution } from '$lib/types';
-import type { SeriesPart, SeriesPlan } from './plan';
+import type { ReleaseInfo, Resolution, SeriesPart, SeriesPlan } from '$lib/types';
 
 /** Step 4 – describe: short human labels ("S01E05", "S01–S03, S05", "E01–E03, E05"). */
 

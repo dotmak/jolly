@@ -328,6 +328,8 @@ src/lib/server/
   jobs.ts      background timers: uploads poll, Following check, finished downloads
 src/lib/release/     release names: parse → rank → plan → labels (shared by server and browser)
 src/lib/actions/     browser-side actions (downloads: add, pause, resume, remove)
+src/lib/types/       shared types, by topic: media, torrents, plans, downloads, follows, app
+                     (types used by a single file stay next to that file's code)
 src/lib/state/       browser state (preferences, availability badges, follows, toasts…)
 src/lib/components/  UI components
 src/routes/api/      JSON endpoints – thin: check the input, call an action or service

@@ -1,6 +1,6 @@
 import { parseRelease } from '$lib/release';
 import { cached, db } from '$lib/server/core/db';
-import type { StoredTorrent } from '$lib/server/services/filelist';
+import type { StoredTorrent } from '$lib/types';
 import { HttpError, errMsg, sleep } from '$lib/server/core/http';
 import { getSettings } from '$lib/server/core/settings';
 

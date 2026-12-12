@@ -1,4 +1,4 @@
-import type { EpisodeRef, Resolution, Season, TorrentInfo } from '$lib/types';
+import type { EpisodeGroup, EpisodeRef, Have, Resolution, Season, SeriesPart, SeriesPlan, TorrentInfo } from '$lib/types';
 import { RES_RANK, better, scoreTorrent } from './rank';
 
 /**
@@ -24,15 +24,6 @@ export function airingSeasons(d: {
 		if (last.episode < total) out.add(last.season);
 	}
 	return [...out].filter((s) => s > 0).sort((a, b) => a - b);
-}
-
-export interface EpisodeGroup {
-	season: number;
-	resolution: Resolution;
-	/** best torrent per episode, ordered by episode */
-	torrents: TorrentInfo[];
-	/** episode numbers covered */
-	episodes: number[];
 }
 
 /**
@@ -76,36 +67,6 @@ export function episodeGroups(torrents: TorrentInfo[], seasons: number[], prefer
 // Whole series: every season at one resolution – season packs where they exist,
 // single episodes otherwise (always episodes for seasons still airing).
 // ---------------------------------------------------------------------------
-
-export interface SeriesPart {
-	season: number;
-	/** last season this part covers (multi-season packs) */
-	seasonEnd: number;
-	kind: 'pack' | 'episodes';
-	episodes: number[];
-	/** episodes TMDB lists for the season (0 = unknown) */
-	total: number;
-	airing: boolean;
-}
-
-export interface SeriesPlan {
-	/** one quality, or null for the "best available" mix */
-	resolution: Resolution | null;
-	torrents: TorrentInfo[];
-	parts: (SeriesPart & { resolution: Resolution })[];
-	/** seasons with nothing to download (at this quality) */
-	missing: number[];
-	/** seasons skipped because they're already downloaded */
-	have: number[];
-	/** airing seasons included in the plan */
-	airing: number[];
-}
-
-/** What's already downloaded: complete seasons, and single episodes per season. */
-export interface Have {
-	seasons: Set<number>;
-	episodes: Map<number, Set<number>>;
-}
 
 export function seriesPlans(
 	torrents: TorrentInfo[],
