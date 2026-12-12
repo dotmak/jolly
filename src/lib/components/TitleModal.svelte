@@ -163,17 +163,39 @@
 	});
 
 	let nameLoading = $state(false);
-	async function searchByName() {
+	/** Editable name for the FileList name search; starts as the title without accents/punctuation. */
+	let nameQuery = $state('');
+	/** a name search replaced the IMDb results – keep the box so another spelling can be tried */
+	let nameSearched = $state(false);
+	const plainTitle = (t: string) =>
+		t
+			.normalize('NFKD')
+			.replace(/[̀-ͯ]/g, '')
+			.replace(/[:!?'’"]/g, ' ')
+			.replace(/\s+/g, ' ')
+			.trim();
+	$effect(() => {
 		const d = details;
-		if (!d || !result) return;
+		untrack(() => {
+			nameQuery = d ? plainTitle(d.title) : '';
+			nameSearched = false;
+		});
+	});
+
+	async function searchByName(e?: SubmitEvent) {
+		e?.preventDefault();
+		const d = details;
+		const name = nameQuery.trim();
+		if (!d || !result || !name) return;
 		nameLoading = true;
 		try {
-			const q = new URLSearchParams({ q: d.title, kind: d.type });
+			const q = new URLSearchParams({ q: name.slice(0, 200), kind: d.type });
 			const r = await api<SearchResponse>(`/api/filelist/search?${q}`);
 			updateRate(r.rate);
 			if (details !== d || !result) return;
 			result.torrents = r.torrents;
-			if (!r.torrents.length) toast(`Nothing on FileList named “${d.title}” either`, 'info');
+			nameSearched = true;
+			if (!r.torrents.length) toast(`Nothing on FileList named “${name}” – try another spelling`, 'info');
 		} catch (e) {
 			toast(e instanceof Error ? e.message : String(e), 'error');
 		} finally {
@@ -302,15 +324,23 @@
 								onseason={d.imdb ? deepSeason : undefined}
 								{seasonLoading}
 							/>
-							{#if d.imdb && !result.torrents.length}
-								<p class="muted small byname">
-									Some uploads aren't tagged with an IMDb id.
-									<button class="btn sm" onclick={searchByName} disabled={nameLoading}>
-										{#if nameLoading}<span class="spinner"></span>{/if}
-										Search FileList for “{d.title}” by name
-									</button>
-									<span>(uses 1 API call; may include other titles)</span>
-								</p>
+							{#if d.imdb && (!result.torrents.length || nameSearched)}
+								<form class="byname" onsubmit={searchByName}>
+									<span class="muted small">Some uploads aren't tagged with an IMDb id. Search FileList by name:</span>
+									<div class="byname-row">
+										<input
+											type="search"
+											bind:value={nameQuery}
+											placeholder="Name to search on FileList"
+											aria-label="Name to search on FileList"
+										/>
+										<button class="btn sm" disabled={nameLoading || !nameQuery.trim()}>
+											{#if nameLoading}<span class="spinner"></span>{:else}<Icon name="search" size={14} />{/if}
+											Search
+										</button>
+									</div>
+									<span class="muted small">Uses 1 API call; results may include other titles.</span>
+								</form>
 							{/if}
 						{/if}
 					</section>
@@ -455,7 +485,9 @@
 	.tab.active { color: var(--text); border-bottom-color: var(--accent); }
 	.tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 6px 6px 0 0; }
 	.tab .count { color: var(--muted); font-weight: 500; font-size: 13px; }
-	.byname { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 0; }
+	.byname { display: flex; flex-direction: column; gap: 8px; margin: 12px 0 0; }
+	.byname-row { display: flex; gap: 8px; }
+	.byname-row input { flex: 1; min-width: 0; max-width: 420px; height: 32px; font-size: 13px; }
 	.searching { display: flex; gap: 10px; align-items: center; color: var(--text-2); padding: 18px 0; }
 	.notice { padding: 14px; background: var(--bg-elev); border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); color: var(--text-2); }
 	.skeleton.line { height: 16px; border-radius: 4px; margin: 10px 0; width: 80%; }
