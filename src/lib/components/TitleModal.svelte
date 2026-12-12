@@ -8,6 +8,7 @@
 	import { app, updateRate } from '$lib/state/app.svelte';
 	import { availability } from '$lib/state/availability.svelte';
 	import { saveDialog } from '$lib/state/save.svelte';
+	import { loadSettings, settings } from '$lib/state/settings.svelte';
 	import { toast } from '$lib/state/toast.svelte';
 	import type { SearchResponse, TitleDetails } from '$lib/types';
 	import FollowPanel from './FollowPanel.svelte';
@@ -55,6 +56,9 @@
 		detailsError = null;
 		result = null;
 		flError = null;
+		tab = 'filelist';
+		tabPicked = false;
+		nyaaCount = null;
 		try {
 			details = await api<TitleDetails>(`/api/tmdb/title/${s.type}/${s.id}`, { signal });
 		} catch (e) {
@@ -111,6 +115,25 @@
 			seasonLoading = null;
 		}
 	}
+
+	// ---- tracker tabs (only when more than one tracker is turned on) -----------------------
+	const tabbed = $derived(!!settings.value?.nyaa.enabled);
+	let tab = $state<'filelist' | 'nyaa'>('filelist');
+	let tabPicked = false;
+	$effect(() => {
+		if (!settings.value) untrack(() => loadSettings().catch(() => {}));
+	});
+	let nyaaCount = $state<number | null>(null);
+
+	function pickTab(t: 'filelist' | 'nyaa') {
+		tab = t;
+		tabPicked = true;
+	}
+
+	// FileList came back empty but nyaa.si found something → show nyaa.si (unless the user chose a tab).
+	$effect(() => {
+		if (tabbed && !tabPicked && result && !result.torrents.length && nyaaCount) tab = 'nyaa';
+	});
 
 	let nameLoading = $state(false);
 	async function searchByName() {
@@ -203,9 +226,22 @@
 						<FollowPanel {d} />
 					{/if}
 
-					<section class="fl">
+					{#if tabbed}
+						<div class="tabs" role="tablist" aria-label="Trackers">
+							<button role="tab" class="tab" class:active={tab === 'filelist'} aria-selected={tab === 'filelist'} onclick={() => pickTab('filelist')}>
+								FileList
+								{#if flLoading && !result}<span class="spinner"></span>{:else if result}<span class="count">{result.torrents.length}</span>{/if}
+							</button>
+							<button role="tab" class="tab" class:active={tab === 'nyaa'} aria-selected={tab === 'nyaa'} onclick={() => pickTab('nyaa')}>
+								nyaa.si
+								{#if nyaaCount !== null}<span class="count">{nyaaCount}</span>{/if}
+							</button>
+						</div>
+					{/if}
+
+					<section class="fl" hidden={tabbed && tab !== 'filelist'}>
 						<div class="fl-head">
-							<h3>On FileList {#if result}<span class="count">{result.torrents.length}</span>{/if}</h3>
+							{#if !tabbed}<h3>On FileList {#if result}<span class="count">{result.torrents.length}</span>{/if}</h3>{/if}
 							{#if result}
 								<span class="muted small">
 									{result.cached ? `cached ${ago(result.fetchedAt)}` : 'just checked'}{result.stale ? ' (stale)' : ''}
@@ -249,7 +285,10 @@
 						{/if}
 					</section>
 
-					<NyaaSection {d} />
+					<!-- stays mounted while hidden so its results survive switching tabs -->
+					<div hidden={tabbed && tab !== 'nyaa'}>
+						<NyaaSection {d} {tabbed} bind:count={nyaaCount} />
+					</div>
 				</div>
 			{/if}
 		</div>
@@ -354,11 +393,38 @@
 	.links a { color: var(--text-2); }
 
 	.fl { margin-top: 26px; }
+	.tabs + .fl { margin-top: 0; }
+	[hidden] { display: none !important; }
 	.fl-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
 	h3 { margin: 0; font-size: 17px; display: flex; align-items: center; gap: 8px; }
 	.count { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); }
 	.spacer { flex: 1; }
 	.small { font-size: 12.5px; }
+	.tabs {
+		display: flex;
+		gap: 4px;
+		margin: 28px 0 16px;
+		border-bottom: 1px solid var(--border);
+	}
+	.tab {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		padding: 10px 16px;
+		margin-bottom: -1px;
+		background: none;
+		border: 0;
+		border-bottom: 2px solid transparent;
+		color: var(--muted);
+		font: inherit;
+		font-size: 15px;
+		font-weight: 600;
+		cursor: pointer;
+	}
+	.tab:hover { color: var(--text); }
+	.tab.active { color: var(--text); border-bottom-color: var(--accent); }
+	.tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 6px 6px 0 0; }
+	.tab .count { color: var(--muted); font-weight: 500; font-size: 13px; }
 	.byname { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 0; }
 	.searching { display: flex; gap: 10px; align-items: center; color: var(--text-2); padding: 18px 0; }
 	.notice { padding: 14px; background: var(--bg-elev); border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); color: var(--text-2); }

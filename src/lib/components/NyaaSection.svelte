@@ -7,7 +7,17 @@
 	import Icon from './Icon.svelte';
 	import TorrentList from './TorrentList.svelte';
 
-	let { d }: { d: TitleDetails } = $props();
+	let {
+		d,
+		tabbed = false,
+		count = $bindable<number | null>(null)
+	}: {
+		d: TitleDetails;
+		/** shown as a tab: the tab already names the tracker, so no heading */
+		tabbed?: boolean;
+		/** number of results once searched, for the tab label */
+		count?: number | null;
+	} = $props();
 
 	type Resp = { query: string; torrents: TorrentInfo[]; fetchedAt: number };
 
@@ -34,6 +44,7 @@
 			const r = await api<Resp>(`/api/nyaa/search?${params}`);
 			result = r;
 			query = r.query;
+			count = r.torrents.length;
 		} catch (e) {
 			error = e instanceof Error ? e.message : String(e);
 		} finally {
@@ -48,9 +59,9 @@
 </script>
 
 {#if settings.value?.nyaa.enabled}
-	<section class="nyaa">
+	<section class="nyaa" class:tabbed>
 		<div class="head">
-			<h3>On nyaa.si {#if result}<span class="count">{result.torrents.length}</span>{/if}</h3>
+			{#if !tabbed}<h3>On nyaa.si {#if result}<span class="count">{result.torrents.length}</span>{/if}</h3>{/if}
 			{#if result}<span class="muted small">checked {ago(result.fetchedAt)}</span>{/if}
 			<span class="spacer"></span>
 			{#if started}
@@ -74,6 +85,7 @@
 
 <style>
 	.nyaa { margin-top: 28px; }
+	.nyaa.tabbed { margin-top: 0; }
 	.head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }
 	h3 { margin: 0; font-size: 16px; }
 	.count { color: var(--muted); font-weight: 500; font-size: 13px; margin-left: 4px; }
