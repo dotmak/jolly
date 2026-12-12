@@ -1,6 +1,7 @@
 import { cfg, configured } from './config';
 import { cleanup, db } from './db';
 import { latest, rateStatus } from './filelist';
+import * as follows from './follows';
 import { errMsg } from './http';
 import * as jellyfin from './jellyfin';
 import * as qbit from './qbit';
@@ -35,6 +36,18 @@ export function startJobs(): void {
 		};
 		setTimeout(poll, 15_000).unref();
 		setInterval(poll, pollMs).unref();
+	}
+
+	// Followed series: send newly aired episodes to qBittorrent. Uses the torrents the poll above
+	// already fetched; a targeted search per series only when an aired episode is still missing.
+	if (on.filelist && on.qbit && on.tmdb) {
+		const run = () =>
+			follows
+				.checkAll({ allowSearch: true })
+				.then((n) => n && console.log(`[jobs] auto-download sent ${n} episode(s)`))
+				.catch((e) => console.warn(`[jobs] follow check failed: ${errMsg(e)}`));
+		setTimeout(run, 60_000).unref();
+		setInterval(run, 15 * 60_000).unref();
 	}
 
 	// Tell Jellyfin to rescan once something we sent finishes downloading.

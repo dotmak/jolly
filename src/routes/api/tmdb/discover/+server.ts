@@ -3,7 +3,7 @@ import { intParam, route } from '$lib/server/http';
 import { markInLibrary } from '$lib/server/jellyfin';
 import * as tmdb from '$lib/server/tmdb';
 
-const SORTS: SortKey[] = ['popular', 'airing', 'new', 'top', 'trending'];
+const SORTS: SortKey[] = ['all', 'popular', 'airing', 'new', 'top', 'trending'];
 
 export const GET = route(async ({ url }) => {
 	const p = url.searchParams;

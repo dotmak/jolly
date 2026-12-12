@@ -10,6 +10,7 @@
 
 	const SORTS: Record<MediaType, { key: SortKey; label: string }[]> = {
 		tv: [
+			{ key: 'all', label: 'All' },
 			{ key: 'popular', label: 'Popular' },
 			{ key: 'airing', label: 'New episodes' },
 			{ key: 'new', label: 'New series' },
@@ -17,6 +18,7 @@
 			{ key: 'trending', label: 'Trending' }
 		],
 		movie: [
+			{ key: 'all', label: 'All' },
 			{ key: 'popular', label: 'Popular' },
 			{ key: 'new', label: 'New releases' },
 			{ key: 'top', label: 'Top rated' },
@@ -32,6 +34,7 @@
 	let items = $state<MediaItem[]>([]);
 	let pageNo = $state(0);
 	let totalPages = $state(1);
+	let totalResults = $state<number | null>(null);
 	let loading = $state(false);
 	let error = $state<string | null>(null);
 
@@ -86,6 +89,7 @@
 			items.push(...r.results.filter((i) => !seen.has(i.id)));
 			pageNo = r.page;
 			totalPages = r.totalPages;
+			totalResults = r.totalResults ?? null;
 		} catch (e) {
 			if (my === req) error = e instanceof Error ? e.message : String(e);
 		} finally {
@@ -113,6 +117,10 @@
 		<p>
 			{#if trending}
 				Trending this week across all platforms
+			{:else if sort === 'all'}
+				{totalResults !== null ? `${totalResults.toLocaleString()} ${prefs.type === 'tv' ? 'series' : 'movies'}` : 'Everything'}
+				on {providerNames.length ? `${providerNames.slice(0, 4).join(', ')}${providerNames.length > 4 ? ` +${providerNames.length - 4}` : ''}` : 'all platforms'}
+				· A–Z · {app.status?.region ?? ''}
 			{:else if providerNames.length}
 				{SORTS[prefs.type].find((s) => s.key === sort)?.label} on {providerNames.slice(0, 4).join(', ')}{providerNames.length > 4 ? ` +${providerNames.length - 4}` : ''} · {app.status?.region ?? ''}
 			{:else}

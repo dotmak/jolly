@@ -178,11 +178,14 @@ export async function discover(opts: {
 			p.with_watch_providers = opts.providers.join('|');
 			p.with_watch_monetization_types = 'flatrate';
 		}
-		// News and talk shows are noise for a download list.
-		if (type === 'tv') p.without_genres = '10763,10767';
+		// News and talk shows are noise for a download list ("All" keeps everything).
+		if (type === 'tv' && sort !== 'all') p.without_genres = '10763,10767';
 
 		const today = isoDate(0);
-		if (sort === 'top') {
+		if (sort === 'all') {
+			// The whole catalogue of the selected platforms, A–Z, no other criteria.
+			p.sort_by = type === 'tv' ? 'name.asc' : 'title.asc';
+		} else if (sort === 'top') {
 			p.sort_by = 'vote_average.desc';
 			p['vote_count.gte'] = type === 'movie' ? 500 : 200;
 		} else if (sort === 'new') {
@@ -207,6 +210,7 @@ export async function discover(opts: {
 	return {
 		page: data.page ?? page,
 		totalPages: Math.min(data.total_pages ?? 1, 500),
+		totalResults: data.total_results ?? undefined,
 		results: items
 	};
 }

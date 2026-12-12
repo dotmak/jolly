@@ -1,4 +1,4 @@
-import type { ReleaseInfo, Resolution, TorrentInfo } from './types';
+import type { EpisodeRef, ReleaseInfo, Resolution, Season, TorrentInfo } from './types';
 
 /** Parse a scene/P2P release name into structured info. Shared by server and client. */
 
@@ -133,7 +133,10 @@ export function bestResolution(list: (Resolution | null)[]): Resolution | null {
 }
 
 /** Heuristic "how good a pick is this" score; preferred resolution first, then health. */
-export function scoreTorrent(t: TorrentInfo, preferred: Resolution): number {
+export function scoreTorrent(
+	t: Pick<TorrentInfo, 'seeders' | 'release' | 'freeleech' | 'internal'>,
+	preferred: Resolution
+): number {
 	const r = t.release.resolution;
 	const resScore = r ? 4 - Math.abs(RES_RANK[r] - RES_RANK[preferred]) : 1.5;
 	let score = resScore * 100 + Math.log2(t.seeders + 1) * 12;
@@ -151,4 +154,97 @@ export function seasonLabel(r: ReleaseInfo): string | null {
 		return `S${pad(r.season)}E${pad(r.episode)}${r.episodeEnd ? `-E${pad(r.episodeEnd)}` : ''}`;
 	if (r.seasonEnd !== null) return `S${pad(r.season)}-S${pad(r.seasonEnd)} pack`;
 	return `S${pad(r.season)} pack`;
+}
+
+// ---------------------------------------------------------------------------
+// Airing seasons: episodes come out one by one, so offer "grab every episode at 1080p" etc.
+// ---------------------------------------------------------------------------
+
+/** Seasons that are still airing: the one the next episode belongs to, or the latest one if not all of its episodes are out yet. */
+export function airingSeasons(d: {
+	seasons: Season[];
+	lastEpisode: EpisodeRef | null;
+	nextEpisode: EpisodeRef | null;
+}): number[] {
+	const out = new Set<number>();
+	if (d.nextEpisode) out.add(d.nextEpisode.season);
+	const last = d.lastEpisode;
+	if (last) {
+		const total = d.seasons.find((s) => s.number === last.season)?.episodes ?? 0;
+		if (last.episode < total) out.add(last.season);
+	}
+	return [...out].filter((s) => s > 0).sort((a, b) => a - b);
+}
+
+export interface EpisodeGroup {
+	season: number;
+	resolution: Resolution;
+	/** best torrent per episode, ordered by episode */
+	torrents: TorrentInfo[];
+	/** episode numbers covered */
+	episodes: number[];
+}
+
+/**
+ * For each airing season, group single-episode torrents by resolution and keep the best
+ * release per episode (seeded first, then the usual score). Packs are left out on purpose.
+ */
+export function episodeGroups(torrents: TorrentInfo[], seasons: number[], preferred: Resolution): EpisodeGroup[] {
+	const groups: EpisodeGroup[] = [];
+	for (const season of seasons) {
+		const byRes = new Map<Resolution, Map<number, TorrentInfo>>();
+		for (const t of torrents) {
+			const r = t.release;
+			if (r.season !== season || r.seasonEnd !== null || r.episode === null || !r.resolution) continue;
+			if (r.source === 'CAM') continue;
+			let eps = byRes.get(r.resolution);
+			if (!eps) byRes.set(r.resolution, (eps = new Map()));
+			const end = Math.min(r.episodeEnd ?? r.episode, r.episode + 30);
+			for (let e = r.episode; e <= end; e++) {
+				const cur = eps.get(e);
+				if (!cur || better(t, cur, preferred)) eps.set(e, t);
+			}
+		}
+		for (const [resolution, eps] of byRes) {
+			const episodes = [...eps.keys()].sort((a, b) => a - b);
+			const seen = new Set<number>();
+			const list: TorrentInfo[] = [];
+			for (const e of episodes) {
+				const t = eps.get(e)!;
+				if (!seen.has(t.id)) {
+					seen.add(t.id);
+					list.push(t);
+				}
+			}
+			groups.push({ season, resolution, torrents: list, episodes });
+		}
+	}
+	return groups.sort((a, b) => b.season - a.season || RES_RANK[b.resolution] - RES_RANK[a.resolution]);
+}
+
+/** Is `a` a better pick than `b` for the same episode? Seeded first, single-episode over multi, then score. */
+export function better(
+	a: Pick<TorrentInfo, 'seeders' | 'release' | 'freeleech' | 'internal'>,
+	b: Pick<TorrentInfo, 'seeders' | 'release' | 'freeleech' | 'internal'>,
+	preferred: Resolution
+): boolean {
+	if ((a.seeders > 0) !== (b.seeders > 0)) return a.seeders > 0;
+	// a single-episode release beats a multi-episode one for the same episode
+	const spanA = (a.release.episodeEnd ?? a.release.episode ?? 0) - (a.release.episode ?? 0);
+	const spanB = (b.release.episodeEnd ?? b.release.episode ?? 0) - (b.release.episode ?? 0);
+	if (spanA !== spanB) return spanA < spanB;
+	return scoreTorrent(a, preferred) > scoreTorrent(b, preferred);
+}
+
+/** [1,2,3,5,7,8] → "E01–E03, E05, E07–E08" */
+export function episodeRanges(eps: number[]): string {
+	const pad = (n: number) => `E${String(n).padStart(2, '0')}`;
+	const parts: string[] = [];
+	for (let i = 0; i < eps.length; i++) {
+		let j = i;
+		while (j + 1 < eps.length && eps[j + 1] === eps[j] + 1) j++;
+		parts.push(i === j ? pad(eps[i]) : `${pad(eps[i])}–${pad(eps[j])}`);
+		i = j;
+	}
+	return parts.join(', ');
 }

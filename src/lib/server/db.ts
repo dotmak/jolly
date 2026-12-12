@@ -49,6 +49,26 @@ CREATE TABLE IF NOT EXISTS downloads (
 	notified INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS downloads_hash ON downloads(hash);
+
+-- followed series: new episodes are sent to qBittorrent automatically, once, in one quality
+CREATE TABLE IF NOT EXISTS follows (
+	tmdb_id INTEGER PRIMARY KEY,
+	imdb TEXT,
+	title TEXT NOT NULL,
+	year INTEGER,
+	poster TEXT,
+	resolution TEXT NOT NULL,
+	from_season INTEGER NOT NULL,
+	from_episode INTEGER NOT NULL,
+	location TEXT,
+	paused INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL,
+	checked_at INTEGER,
+	searched_at INTEGER,
+	last_error TEXT
+);
+CREATE INDEX IF NOT EXISTS downloads_tmdb ON downloads(tmdb_id);
+CREATE INDEX IF NOT EXISTS downloads_imdb ON downloads(imdb);
 `;
 
 export function db(): DatabaseSync {

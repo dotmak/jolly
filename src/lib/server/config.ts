@@ -59,7 +59,7 @@ function build() {
 			cacheHours: int('FILELIST_CACHE_HOURS', 12),
 			pollMinutes: int('FILELIST_POLL_MINUTES', 30),
 			movieCategories: ints('FILELIST_MOVIE_CATEGORIES', '1,2,3,4,6,19,20,26'),
-			tvCategories: ints('FILELIST_TV_CATEGORIES', '21,23,27')
+			tvCategories: ints('FILELIST_TV_CATEGORIES', '21,23,24,27')
 		},
 		qbit: {
 			url: url('QBIT_URL'),

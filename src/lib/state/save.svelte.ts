@@ -1,23 +1,47 @@
 import type { AddResult, MediaType, TorrentInfo } from '$lib/types';
 
 export interface SaveRequest {
-	torrent: TorrentInfo;
+	/** one torrent, or a batch (e.g. every episode of an airing season) saved to the same folder */
+	torrents: TorrentInfo[];
 	mediaType: MediaType;
 	tmdbId: number | null;
+	/** only choose a folder (e.g. for auto-downloads of a followed series); nothing is sent */
+	pickOnly?: { title: string };
 }
 
-/** Single, app-wide "Download to…" dialog. `requestSave` resolves with the result or null if cancelled. */
+/** Results per torrent id; torrents that failed are missing. */
+export type SaveOutcome = Map<number, AddResult>;
+
+export interface PickedFolder {
+	path: string;
+	subfolder: string | null;
+	display: string;
+}
+
+/** Folder used by the most recent successful send from the dialog (so a batch can also follow the series there). */
+export const lastSent: { folder: { path: string; subfolder: string | null } | null } = { folder: null };
+
+/** Single, app-wide "Download to…" dialog. `requestSave` resolves with the results, or null if cancelled. */
 export const saveDialog = $state<{ req: SaveRequest | null }>({ req: null });
 
-let resolver: ((r: AddResult | null) => void) | null = null;
+let resolver: ((r: SaveOutcome | PickedFolder | null) => void) | null = null;
 
-export function requestSave(req: SaveRequest): Promise<AddResult | null> {
+function open(req: SaveRequest) {
 	resolver?.(null);
 	saveDialog.req = req;
-	return new Promise((resolve) => (resolver = resolve));
+	return new Promise<SaveOutcome | PickedFolder | null>((resolve) => (resolver = resolve));
 }
 
-export function finishSave(result: AddResult | null) {
+export function requestSave(req: Omit<SaveRequest, 'pickOnly'>): Promise<SaveOutcome | null> {
+	return open(req) as Promise<SaveOutcome | null>;
+}
+
+/** Ask for a folder without downloading anything. */
+export function requestFolder(opts: { mediaType: MediaType; tmdbId: number; title: string }): Promise<PickedFolder | null> {
+	return open({ torrents: [], mediaType: opts.mediaType, tmdbId: opts.tmdbId, pickOnly: { title: opts.title } }) as Promise<PickedFolder | null>;
+}
+
+export function finishSave(result: SaveOutcome | PickedFolder | null) {
 	saveDialog.req = null;
 	const r = resolver;
 	resolver = null;

@@ -18,6 +18,7 @@
 		{ href: '/', label: 'Discover', icon: 'compass' },
 		{ href: '/search', label: 'Search', icon: 'search' },
 		{ href: '/latest', label: 'FileList new', icon: 'inbox' },
+		{ href: '/following', label: 'Following', icon: 'bolt' },
 		{ href: '/downloads', label: 'Downloads', icon: 'queue' }
 	] as const;
 

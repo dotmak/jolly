@@ -2,7 +2,7 @@
 	import { untrack } from 'svelte';
 	import { ApiError, api } from '$lib/api';
 	import { bytes } from '$lib/format';
-	import { finishSave, saveDialog } from '$lib/state/save.svelte';
+	import { finishSave, lastSent, saveDialog, type SaveOutcome } from '$lib/state/save.svelte';
 	import { toast } from '$lib/state/toast.svelte';
 	import type { AddResult, BrowseResult } from '$lib/types';
 	import Icon from './Icon.svelte';
@@ -16,6 +16,7 @@
 	let error = $state<string | null>(null);
 	let submitting = $state(false);
 	let submitError = $state<string | null>(null);
+	let progress = $state(0);
 	let choice = $state<Choice>('here');
 	let newName = $state('');
 	let el = $state<HTMLElement>();
@@ -79,29 +80,61 @@
 		const r = saveDialog.req;
 		if (!r || !browse || submitting) return;
 		if (choice === 'new' && !newName.trim()) return;
+		if (r.pickOnly) {
+			finishSave({ path: browse.path, subfolder, display: preview });
+			return;
+		}
 		submitting = true;
 		submitError = null;
-		try {
-			const res = await api<AddResult>('/api/qbit/add', {
-				json: {
-					torrentId: r.torrent.id,
-					mediaType: r.mediaType,
-					tmdbId: r.tmdbId ?? undefined,
-					location: { path: browse.path, subfolder }
+		progress = 0;
+		const out: SaveOutcome = new Map();
+		const errors: string[] = [];
+		let dupes = 0;
+		let savePath: string | null = null;
+		// One at a time: each add downloads a .torrent from FileList and talks to qBittorrent.
+		for (const t of r.torrents) {
+			try {
+				const res = await api<AddResult>('/api/qbit/add', {
+					json: {
+						torrentId: t.id,
+						mediaType: r.mediaType,
+						tmdbId: r.tmdbId ?? undefined,
+						location: { path: browse.path, subfolder }
+					}
+				});
+				out.set(t.id, res);
+				savePath ??= res.savePath;
+			} catch (e) {
+				if (e instanceof ApiError && e.status === 409) {
+					dupes++;
+					out.set(t.id, { hash: t.added?.hash ?? null, savePath: null, name: t.name, duplicate: true });
+				} else {
+					errors.push(`${t.name}: ${e instanceof Error ? e.message : String(e)}`);
 				}
-			});
-			toast(`Sent to qBittorrent → ${res.savePath ?? preview}`, 'success');
-			finishSave(res);
-		} catch (e) {
-			if (e instanceof ApiError && e.status === 409) {
-				toast('Already in qBittorrent', 'info');
-				finishSave({ hash: r.torrent.added?.hash ?? null, savePath: null, name: r.torrent.name, duplicate: true });
-			} else {
-				submitError = e instanceof Error ? e.message : String(e);
 			}
-		} finally {
-			submitting = false;
+			progress++;
 		}
+		submitting = false;
+
+		const sent = out.size - dupes;
+		if (r.torrents.length === 1) {
+			if (sent) toast(`Sent to qBittorrent → ${savePath ?? preview}`, 'success');
+			else if (dupes) toast('Already in qBittorrent', 'info');
+		} else if (out.size) {
+			toast(
+				`Sent ${sent} torrent${sent === 1 ? '' : 's'} to qBittorrent → ${savePath ?? preview}` +
+					(dupes ? ` (${dupes} already there)` : ''),
+				'success'
+			);
+		}
+		if (errors.length && !out.size) {
+			// Nothing worked – keep the dialog open so another folder can be tried.
+			submitError = errors.join('\n');
+			return;
+		}
+		if (errors.length) toast(`${errors.length} failed – ${errors[0]}`, 'error', 9000);
+		lastSent.folder = { path: browse.path, subfolder };
+		finishSave(out);
 	}
 
 	function onkeydown(e: KeyboardEvent) {
@@ -129,13 +162,24 @@
 			{onkeydown}
 		>
 			<header>
-				<h3>Download to…</h3>
+				<h3>{req.pickOnly ? 'Save new episodes to…' : 'Download to…'}</h3>
 				<button class="x" aria-label="Cancel" onclick={close}><Icon name="x" size={16} /></button>
 			</header>
-			<div class="torrent" title={req.torrent.name}>
-				<span class="tname">{req.torrent.name}</span>
-				<span class="size">{bytes(req.torrent.size)}</span>
-			</div>
+			{#if req.pickOnly}
+				<div class="torrent">
+					<span class="tname">New episodes of <b>{req.pickOnly.title}</b> will be saved here</span>
+				</div>
+			{:else if req.torrents.length === 1}
+				<div class="torrent" title={req.torrents[0].name}>
+					<span class="tname">{req.torrents[0].name}</span>
+					<span class="size">{bytes(req.torrents[0].size)}</span>
+				</div>
+			{:else}
+				<div class="torrent" title={req.torrents.map((t) => t.name).join('\n')}>
+					<span class="tname">{req.torrents.length} torrents · {req.torrents[0].name}…</span>
+					<span class="size">{bytes(req.torrents.reduce((s, t) => s + t.size, 0))}</span>
+				</div>
+			{/if}
 
 			<nav class="crumbs" aria-label="Folder path">
 				{#each browse?.crumbs ?? [] as c, i (c.path)}
@@ -194,7 +238,13 @@
 					disabled={!browse || submitting || (choice === 'new' && !newName.trim())}
 				>
 					{#if submitting}<span class="spinner"></span>{:else}<Icon name="download" size={15} />{/if}
-					Download here
+					{#if req.pickOnly}
+						Use this folder
+					{:else if submitting && req.torrents.length > 1}
+						Sending {progress + 1}/{req.torrents.length}
+					{:else}
+						Download{req.torrents.length > 1 ? ` all ${req.torrents.length}` : ''} here
+					{/if}
 				</button>
 			</footer>
 		</div>

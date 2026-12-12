@@ -4,11 +4,13 @@
 	import { api, isAbort } from '$lib/api';
 	import { ago, date } from '$lib/format';
 	import { closeTitle } from '$lib/nav';
+	import { airingSeasons } from '$lib/release';
 	import { app, updateRate } from '$lib/state/app.svelte';
 	import { availability } from '$lib/state/availability.svelte';
 	import { saveDialog } from '$lib/state/save.svelte';
 	import { toast } from '$lib/state/toast.svelte';
 	import type { SearchResponse, TitleDetails } from '$lib/types';
+	import FollowPanel from './FollowPanel.svelte';
 	import Icon from './Icon.svelte';
 	import TorrentList from './TorrentList.svelte';
 
@@ -177,6 +179,10 @@
 						<a class="btn sm ghost" href="https://www.themoviedb.org/{d.type}/{d.id}" target="_blank" rel="noreferrer">TMDB <Icon name="external" size={13} /></a>
 					</div>
 
+					{#if d.type === 'tv' && d.imdb && flOn && app.status?.configured.qbit && d.status !== 'Ended' && d.status !== 'Canceled'}
+						<FollowPanel {d} />
+					{/if}
+
 					<section class="fl">
 						<div class="fl-head">
 							<h3>On FileList {#if result}<span class="count">{result.torrents.length}</span>{/if}</h3>
@@ -206,6 +212,7 @@
 								mediaType={d.type}
 								tmdbId={d.id}
 								seasons={d.seasons}
+								airing={d.type === 'tv' ? airingSeasons(d) : []}
 								onseason={d.imdb ? deepSeason : undefined}
 								{seasonLoading}
 							/>
