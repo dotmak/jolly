@@ -196,6 +196,12 @@ export async function remove(hashes: string[], deleteFiles: boolean): Promise<vo
 	await ensureOk(await api('/api/v2/torrents/delete', { method: 'POST', body }), 'remove');
 }
 
+/** Move torrents (and their files) to another folder. */
+export async function setLocation(hashes: string[], location: string): Promise<void> {
+	const body = new URLSearchParams({ hashes: hashes.join('|'), location });
+	await ensureOk(await api('/api/v2/torrents/setLocation', { method: 'POST', body }), 'move');
+}
+
 /** Pause/resume; qBittorrent 5 renamed these endpoints to stop/start. */
 export async function control(action: 'pause' | 'resume', hashes: string[]): Promise<void> {
 	const body = new URLSearchParams({ hashes: hashes.join('|') });

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { fade, scale } from 'svelte/transition';
-	import { ChevronRight, Download, Folder, X } from '@lucide/svelte';
+	import { fade, fly, scale } from 'svelte/transition';
+	import { ChevronRight, Download, Folder, FolderInput, X } from '@lucide/svelte';
 	import { addTorrents } from '$lib/actions/downloads';
 	import { api } from '$lib/api';
 	import { bytes } from '$lib/format';
@@ -130,11 +130,18 @@
 		}
 	}
 
+	/** phones: slides up as a bottom sheet; elsewhere: a small zoom */
+	function enter(node: Element) {
+		return matchMedia('(max-width: 639px)').matches
+			? fly(node, { y: 400, opacity: 1, duration: 240 })
+			: scale(node, { start: 0.96, duration: 160 });
+	}
+
 	const torrentRow = 'flex min-w-0 items-baseline gap-3 font-mono text-xs text-fg-2';
 </script>
 
 {#if req}
-	<div class="fixed inset-0 z-700 grid place-items-center p-4">
+	<div class="fixed inset-0 z-700 grid place-items-center p-4 max-sm:items-end max-sm:p-0">
 		<button
 			class="fixed inset-0 cursor-default bg-[#04060a]/60"
 			aria-label="Cancel"
@@ -143,24 +150,32 @@
 		></button>
 		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 		<div
-			class="relative flex max-h-[calc((100vh-32px)/var(--zoom,1))] w-[min(600px,100%)] flex-col gap-3.5 rounded-lg border border-line-strong bg-surface p-5 shadow-[0_30px_80px_rgb(0_0_0/0.6)] outline-none"
+			class="relative flex max-h-[calc((100dvh-32px)/var(--zoom,1))] w-[min(600px,100%)] flex-col gap-3.5 rounded-lg border border-line-strong bg-surface p-5 shadow-[0_30px_80px_rgb(0_0_0/0.6)] outline-none max-sm:max-h-[calc(92dvh/var(--zoom,1))] max-sm:w-full max-sm:rounded-b-none max-sm:border-x-0 max-sm:border-b-0 max-sm:px-4 max-sm:pt-4 max-sm:pb-[max(16px,env(safe-area-inset-bottom))]"
 			role="dialog"
 			aria-modal="true"
 			aria-label="Choose download location"
 			tabindex="-1"
 			bind:this={el}
 			{onkeydown}
-			transition:scale={{ start: 0.96, duration: 160 }}
+			in:enter
+			out:fade={{ duration: 120 }}
 		>
-			<header class="flex items-center justify-between">
-				<h3 class="text-[17px] font-bold">{req.pickOnly ? 'Save new episodes to…' : 'Download to…'}</h3>
+			<header class="flex shrink-0 items-center justify-between">
+				<h3 class="text-[17px] font-bold">{req.pickOnly?.move ? 'Move to…' : req.pickOnly ? 'Save new episodes to…' : 'Download to…'}</h3>
 				<button
 					class="grid size-7.5 place-items-center rounded-full text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg"
 					aria-label="Cancel"
 					onclick={close}><X size={16} /></button
 				>
 			</header>
-			{#if req.pickOnly}
+			<div class="-mx-1 flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-1">
+			{#if req.pickOnly?.move}
+				<div class={torrentRow} title={req.pickOnly.title}>
+					<span class="min-w-0 flex-1 truncate"
+						>{req.pickOnly.move.count > 1 ? `${req.pickOnly.move.count} torrents of ` : ''}<b>{req.pickOnly.title}</b> move here with their files</span
+					>
+				</div>
+			{:else if req.pickOnly}
 				<div class={torrentRow}>
 					<span class="min-w-0 flex-1 truncate">New episodes of <b>{req.pickOnly.title}</b> will be saved here</span>
 				</div>
@@ -190,7 +205,7 @@
 				{#if loading}<span class="spinner ml-2 text-muted"></span>{/if}
 			</nav>
 
-			<div class="flex max-h-70 min-h-30 flex-col gap-0.5 overflow-y-auto rounded-sm border border-line bg-elev p-1">
+			<div class="flex max-h-70 min-h-30 shrink-0 flex-col gap-0.5 overflow-y-auto overscroll-contain rounded-sm border border-line bg-elev p-1 max-sm:max-h-[32dvh]">
 				{#if error}
 					<div class="error-box">{error}</div>
 				{:else if browse && !browse.folders.length}
@@ -249,16 +264,19 @@
 			{/if}
 
 			{#if submitError}<div class="error-box">{submitError}</div>{/if}
+			</div>
 
-			<footer class="flex justify-end gap-2">
+			<footer class="flex shrink-0 justify-end gap-2 max-sm:flex-col-reverse max-sm:*:h-11 max-sm:*:justify-center">
 				<button class="btn ghost" onclick={close} disabled={submitting}>Cancel</button>
 				<button
 					class="btn primary"
 					onclick={confirm}
 					disabled={!browse || submitting || (choice === 'new' && !newName.trim())}
 				>
-					{#if submitting}<span class="spinner"></span>{:else}<Download size={15} />{/if}
-					{#if req.pickOnly}
+					{#if submitting}<span class="spinner"></span>{:else if req.pickOnly?.move}<FolderInput size={15} />{:else}<Download size={15} />{/if}
+					{#if req.pickOnly?.move}
+						Move here
+					{:else if req.pickOnly}
 						Use this folder
 					{:else if submitting && req.torrents.length > 1}
 						Sending {progress + 1}/{req.torrents.length}

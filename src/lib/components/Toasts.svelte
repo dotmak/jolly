@@ -7,7 +7,7 @@
 </script>
 
 <div
-	class="fixed right-5 bottom-5 z-1000 flex max-w-[min(440px,calc((100vw-40px)/var(--zoom,1)))] flex-col gap-2"
+	class="fixed right-5 bottom-5 z-1000 flex max-sm:inset-x-3 max-sm:bottom-[max(12px,env(safe-area-inset-bottom))] max-sm:max-w-none max-w-[min(440px,calc((100vw-40px)/var(--zoom,1)))] flex-col gap-2"
 	aria-live="polite"
 >
 	{#each toasts as t (t.id)}

@@ -15,6 +15,7 @@ import { forgetDisk } from '$lib/server/actions/disk';
  *  - sendToQbit      add a FileList / nyaa.si torrent (records it in the download history)
  *  - pauseTorrents / resumeTorrents
  *  - removeTorrents  remove from qBittorrent, optionally deleting the files
+ *  - moveTorrents    move torrents and their files to another library folder
  */
 
 /** Join paths as qBittorrent sees them – which may be a Windows machine. */
@@ -65,7 +66,10 @@ export async function sendToQbit(input: {
 			)
 			.run(t.id, hash, t.name, t.imdb, input.tmdbId ?? null, type, savePath ?? null, Date.now());
 
-	if (hash && (await qbit.torrents({ hashes: [hash] })).length) {
+	const existing = hash ? await qbit.torrents({ hashes: [hash] }) : [];
+	if (existing.length) {
+		// Record where it really is, not where it would have gone now.
+		savePath = existing[0].savePath || savePath;
 		record();
 		throw new HttpError('This torrent is already in qBittorrent', 409);
 	}
@@ -83,6 +87,20 @@ export async function sendToQbit(input: {
 	record();
 	if (pickedRel !== null) rememberLocation(type, pickedRel);
 	return { hash, savePath: savePath ?? null, name: t.name };
+}
+
+/**
+ * Move torrents to a folder picked in the UI (relative to LIBRARY_ROOT). qBittorrent moves the
+ * files itself; the download history follows so 'what you have' and Following keep finding them.
+ */
+export async function moveTorrents(hashes: string[], location: { path: string; subfolder: string | null }): Promise<string> {
+	if (!libraryMode()) throw new HttpError('Moving needs the folder picker (set LIBRARY_ROOT in .env)', 400);
+	const { savePath } = await resolveLocation(location);
+	await qbit.setLocation(hashes, savePath);
+	const update = db().prepare('UPDATE downloads SET save_path = ? WHERE lower(hash) = lower(?)');
+	for (const h of hashes) update.run(savePath, h);
+	forgetDisk();
+	return savePath;
 }
 
 export const pauseTorrents = (hashes: string[]) => qbit.control('pause', hashes);

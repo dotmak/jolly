@@ -1,4 +1,5 @@
 /** qBittorrent and the library: downloads, what you already have, the folder picker. */
+import type { MediaType } from './media';
 
 export interface DownloadItem {
 	hash: string;
@@ -17,6 +18,9 @@ export interface DownloadItem {
 	seeds: number;
 	leechs: number;
 	ratio: number;
+	/** title it was sent for, when Jolly sent it (lets the UI suggest folders) */
+	tmdbId?: number | null;
+	mediaType?: MediaType | null;
 }
 
 export interface AddResult {
@@ -47,6 +51,8 @@ export interface Owned {
 	seasons: OwnedSeason[];
 	/** movies: progress like above (null progress = sent, but no longer in qBittorrent); null = never sent */
 	movie: { progress: number | null } | null;
+	/** its torrents still in qBittorrent, with their current folder (for “Move”) */
+	torrents: { hash: string; name: string; savePath: string }[];
 }
 
 export interface FolderEntry {

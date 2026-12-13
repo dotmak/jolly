@@ -1,9 +1,10 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { pauseTorrents, removeTorrents, resumeTorrents } from '$lib/actions/downloads';
+	import { pauseTorrents, pickAndMove, removeTorrents, resumeTorrents } from '$lib/actions/downloads';
 	import { api } from '$lib/api';
 	import { bytes, eta, speed } from '$lib/format';
-	import { Pause, Play, Trash2 } from '@lucide/svelte';
+	import { FolderInput, Pause, Play, Trash2 } from '@lucide/svelte';
+	import { parseRelease } from '$lib/release';
 	import { slide } from 'svelte/transition';
 	import { app } from '$lib/state/app.svelte';
 	import { toast } from '$lib/state/toast.svelte';
@@ -88,6 +89,29 @@
 			await refresh();
 		} catch (e) {
 			toast(e instanceof Error ? e.message : String(e), 'error');
+		} finally {
+			busy = null;
+		}
+	}
+
+	// ---- move (one torrent) to another library folder ---------------------------------------
+	const canMove = $derived(!!app.status?.library.mode);
+
+	async function move(t: DownloadItem) {
+		busy = t.hash;
+		try {
+			const to = await pickAndMove([t.hash], {
+				title: t.name,
+				// tv/movie decides which folder the picker opens in; guess from the name if Jolly didn't send it
+				mediaType: t.mediaType ?? (parseRelease(t.name).season !== null ? 'tv' : 'movie'),
+				tmdbId: t.tmdbId ?? null
+			});
+			if (to) {
+				toast(`Moving “${t.name}” → ${to}`, 'success');
+				await refresh();
+			}
+		} catch (e) {
+			toast(e instanceof Error ? e.message : String(e), 'error', 8000);
 		} finally {
 			busy = null;
 		}
@@ -201,6 +225,11 @@
 					<button class="btn sm ghost" onclick={() => control(t)} disabled={busy === t.hash} title={isPaused(t.state) ? 'Resume' : 'Pause'}>
 						{#if isPaused(t.state)}<Play size={14} />{:else}<Pause size={14} />{/if}
 					</button>
+					{#if canMove}
+						<button class="btn sm ghost" onclick={() => move(t)} disabled={busy === t.hash} title="Move to another folder…">
+							<FolderInput size={14} />
+						</button>
+					{/if}
 					<button
 						class="btn sm ghost hover:enabled:text-red"
 						onclick={() => (confirmRemove = confirmRemove === t.hash ? null : t.hash)}

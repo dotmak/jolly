@@ -68,14 +68,18 @@ export async function owned(type: MediaType, id: number): Promise<Owned> {
 		type === 'tv'
 			? await diskEpisodes({ id, title: d.title, year: d.year, imdb: d.imdb, seasonCount: real.length })
 			: null;
-	if (!rows.length && !library?.size) return { seasons: [], movie: null };
+	if (!rows.length && !library?.size) return { seasons: [], movie: null, torrents: [] };
 
 	// Live progress; torrents removed from qBittorrent (e.g. after finishing) simply have none.
 	const live = new Map<string, number>();
+	const inQbit: Owned['torrents'] = [];
 	const hashes = rows.map((r) => r.hash?.toLowerCase()).filter((h): h is string => !!h);
 	if (hashes.length && configured().qbit) {
 		try {
-			for (const t of await qbit.torrents({ hashes })) live.set(t.hash.toLowerCase(), t.progress);
+			for (const t of await qbit.torrents({ hashes })) {
+				live.set(t.hash.toLowerCase(), t.progress);
+				inQbit.push({ hash: t.hash, name: t.name, savePath: t.savePath });
+			}
 		} catch {
 			/* qBittorrent unreachable – show history only */
 		}
@@ -85,7 +89,8 @@ export async function owned(type: MediaType, id: number): Promise<Owned> {
 	if (type === 'movie') {
 		return {
 			seasons: [],
-			movie: { progress: rows.reduce<number | null>((p, r) => minProgress(p, progressOf(r.hash)), null) }
+			movie: { progress: rows.reduce<number | null>((p, r) => minProgress(p, progressOf(r.hash)), null) },
+			torrents: inQbit
 		};
 	}
 
@@ -106,5 +111,5 @@ export async function owned(type: MediaType, id: number): Promise<Owned> {
 			const full = e.pack || (aired > 0 && episodes.filter((n) => n <= aired).length >= aired);
 			return { season, total, aired, full, episodes, onDisk: [...e.onDisk].sort((a, b) => a - b), progress: e.progress };
 		});
-	return { seasons, movie: null };
+	return { seasons, movie: null, torrents: inQbit };
 }

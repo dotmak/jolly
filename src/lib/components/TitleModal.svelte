@@ -141,6 +141,8 @@
 	// Local data + one qBittorrent call, so refreshing while the page is open is cheap; it also
 	// picks up downloads started from this page.
 	let owned = $state<Owned | null>(null);
+	/** reload right away (e.g. after moving the files) instead of waiting for the next poll */
+	let reloadOwned = () => {};
 	$effect(() => {
 		const d = details;
 		if (!d || !app.status?.configured.qbit) return;
@@ -156,6 +158,10 @@
 			if (!stopped) timer = setTimeout(load, 10_000);
 		};
 		owned = null;
+		reloadOwned = () => {
+			clearTimeout(timer);
+			void load();
+		};
 		void load();
 		return () => {
 			stopped = true;
@@ -224,7 +230,7 @@
 			transition:fade={{ duration: 150 }}
 		></button>
 		<div
-			class="relative w-[min(1040px,100%)] overflow-hidden rounded-lg border border-line bg-bg shadow-[0_30px_80px_rgb(0_0_0/0.6)] outline-none max-[700px]:min-h-full max-[700px]:rounded-none"
+			class="relative w-[min(1040px,100%)] overflow-hidden rounded-lg border border-line bg-bg shadow-[0_30px_80px_rgb(0_0_0/0.6)] outline-none max-[700px]:min-h-dvh max-[700px]:rounded-none"
 			role="dialog"
 			aria-modal="true"
 			aria-label={details?.title ?? 'Title'}
@@ -279,9 +285,9 @@
 									>{/if}
 								{#if d.genres.length}<span>{d.genres.slice(0, 3).join(' · ')}</span>{/if}
 								{#if d.inLibrary}<span class="tag blue">In Jellyfin</span>{/if}
-								{#if d.type === 'movie'}<OwnedSeasons {d} {owned} />{/if}
+								{#if d.type === 'movie'}<OwnedSeasons {d} {owned} onmoved={() => reloadOwned()} />{/if}
 							</div>
-							{#if d.type === 'tv'}<OwnedSeasons {d} {owned} />{/if}
+							{#if d.type === 'tv'}<OwnedSeasons {d} {owned} onmoved={() => reloadOwned()} />{/if}
 							{#if d.lastEpisode || d.nextEpisode}
 								<div class="flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-fg-2 [&_b]:text-fg">
 									{#if d.lastEpisode}
