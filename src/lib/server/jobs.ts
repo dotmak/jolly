@@ -4,6 +4,7 @@ import { latest, rateStatus } from '$lib/server/services/filelist';
 import * as catalog from '$lib/server/actions/catalog';
 import * as follows from '$lib/server/actions/follows';
 import { errMsg } from '$lib/server/core/http';
+import * as imdb from '$lib/server/services/imdb';
 import * as jellyfin from '$lib/server/services/jellyfin';
 import * as qbit from '$lib/server/services/qbit';
 
@@ -22,6 +23,15 @@ export function startJobs(): void {
 			console.warn(`[jobs] cleanup failed: ${errMsg(e)}`);
 		}
 	}, 30 * 60_000).unref();
+
+	// IMDb ratings: IMDb's free daily dataset, re-downloaded when ours is a day old.
+	const ratings = () =>
+		imdb
+			.refreshRatings()
+			.then((n) => n && console.log(`[jobs] IMDb ratings updated (${n.toLocaleString('en')} titles)`))
+			.catch((e) => console.warn(`[jobs] IMDb ratings: ${errMsg(e)}`));
+	setTimeout(ratings, 20_000).unref();
+	setInterval(ratings, 3 * 3600_000).unref();
 
 	// Poll "latest torrents" so availability badges work without spending search calls.
 	if (on.filelist && c.filelist.pollMinutes > 0) {

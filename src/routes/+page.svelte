@@ -159,20 +159,21 @@
 	</div>
 </div>
 
-<section class="mb-6.5 flex flex-col gap-3.5 border-b border-line pb-5.5">
+<section class="mb-6.5 flex flex-col gap-3.5 border-b border-line pb-5.5 max-sm:mb-5 max-sm:gap-3 max-sm:pb-4">
 	<div class="flex flex-wrap items-center gap-3">
-		<div class="seg">
+		<div class="seg shrink-0">
 			<button class:active={prefs.type === 'tv'} onclick={() => setType('tv')}>Series</button>
 			<button class:active={prefs.type === 'movie'} onclick={() => setType('movie')}>Movies</button>
 			<button class:active={prefs.type === 'all'} onclick={() => setType('all')}>All</button>
 		</div>
-		<div class="flex flex-wrap gap-1.5 max-sm:-mx-3.5 max-sm:w-[calc(100%+28px)] max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:px-3.5 max-sm:[scrollbar-width:none]">
+		<div class="flex flex-wrap gap-1.5 max-sm:order-last max-sm:-mx-3.5 max-sm:w-[calc(100%+28px)] max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:px-3.5 max-sm:[scrollbar-width:none]">
 			{#each SORTS[prefs.type] as s (s.key)}
 				<button class="chip" class:active={sort === s.key} onclick={() => setSort(s.key)}>{s.label}</button>
 			{/each}
 		</div>
-		<span class="flex-1"></span>
+		<span class="flex-1 max-sm:hidden"></span>
 		<select
+			class="max-sm:h-10.5 max-sm:min-w-0 max-sm:flex-1"
 			value={genre ?? ''}
 			onchange={(e) => (prefs.genre[prefs.type] = Number(e.currentTarget.value) || null)}
 			disabled={trending}
@@ -184,11 +185,16 @@
 			{/each}
 		</select>
 	</div>
-	<div class="flex flex-wrap items-center gap-3">
+	<div class="flex flex-wrap items-center gap-3 max-sm:gap-2.5">
 		<div class="flex flex-wrap gap-1.5 max-sm:-mx-3.5 max-sm:w-[calc(100%+28px)] max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:px-3.5 max-sm:[scrollbar-width:none]" role="group" aria-label="Minimum rating">
 			{#each RATINGS as r (r)}
-				<button class="chip sm" class:active={prefs.minRating === r} onclick={() => (prefs.minRating = r)}>
-					{r ? `★ ${r}+` : 'Any rating'}
+				<button
+					class="chip sm"
+					class:active={prefs.minRating === r}
+					onclick={() => (prefs.minRating = r)}
+					title="IMDb rating (TMDB for titles IMDb hasn't rated yet)"
+				>
+					{r ? `IMDb ${r}+` : 'Any rating'}
 				</button>
 			{/each}
 		</div>

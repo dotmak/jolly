@@ -5,7 +5,7 @@ export interface Prefs {
 	type: DiscoverType;
 	sort: Record<DiscoverType, SortKey>;
 	genre: Record<DiscoverType, number | null>;
-	/** minimum TMDB rating on Discover; 0 = any */
+	/** minimum rating on Discover (IMDb, TMDB as fallback); 0 = any */
 	minRating: number;
 	/** null = use the server's DEFAULT_PROVIDERS, [] = all platforms */
 	providers: number[] | null;

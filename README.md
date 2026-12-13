@@ -23,6 +23,7 @@ TMDB (popular per platform) ─► IMDb id ─► FileList search ─► pick fo
 ## Features
 
 - **Discover**: popular / new episodes / new releases / top rated / trending, for series, movies or both (**All**). You can filter by streaming platform (in your country), genre and minimum rating. The main platforms are chips; every other platform is in a searchable **More** menu.
+- **IMDb ratings first**: ratings and the rating filter use IMDb, from IMDb's free daily dataset (downloaded once a day, no API key). TMDB is used for the rest of the details, as the second rating, and for titles IMDb hasn't rated yet.
 - **All on FileList**: every title the app has already seen on FileList (from the background poll and your searches), matched to TMDB and filtered like the rest. It costs no FileList API calls and grows over time.
 - **FileList availability badges** on every poster: best quality, number of torrents, and whether freeleech is available. There's also an "Only on FileList" filter.
 - **Title view**: details, latest and next episode, and every FileList torrent with parsed release info (resolution, source, codec, HDR, audio, platform, season/episode, RO subs, freeleech, internal). Torrents can be filtered by quality and season, and a ★ marks the recommended pick.

@@ -1,6 +1,8 @@
 import type { DiscoverType, MediaItem, Paged } from '$lib/types';
 import { db } from '$lib/server/core/db';
 import { mapLimit } from '$lib/server/core/http';
+import { withImdbRatings } from '$lib/server/services/imdb';
+import { meetsRating } from '$lib/ratings';
 import * as tmdb from '$lib/server/services/tmdb';
 
 /**
@@ -93,7 +95,7 @@ export async function query(opts: {
 		.all() as { data: string }[];
 	const providers = new Set(opts.providers);
 	const seen = new Set<string>();
-	const list: MediaItem[] = [];
+	let list: MediaItem[] = [];
 	for (const r of rows) {
 		const e = JSON.parse(r.data) as Entry;
 		const it = e.item;
@@ -102,10 +104,11 @@ export async function query(opts: {
 		if (opts.type !== 'all' && it.type !== opts.type) continue;
 		if (providers.size && !e.providers.some((p) => providers.has(p))) continue;
 		if (opts.genre && !e.genres.includes(opts.genre)) continue;
-		if (opts.minRating && (it.rating < opts.minRating || it.votes < 20)) continue;
 		seen.add(k);
 		list.push(it);
 	}
+	withImdbRatings(list);
+	if (opts.minRating) list = list.filter((it) => meetsRating(it, opts.minRating!));
 	list.sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0));
 
 	const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));

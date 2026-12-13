@@ -16,6 +16,7 @@
 	import FollowPanel from './FollowPanel.svelte';
 	import NyaaSection from './NyaaSection.svelte';
 	import OwnedSeasons from './OwnedSeasons.svelte';
+	import Rating from './Rating.svelte';
 	import TorrentList from './TorrentList.svelte';
 
 	const sel = $derived(page.state.title);
@@ -278,7 +279,7 @@
 								{#if d.year}<span class="font-normal text-fg-2">({d.year})</span>{/if}
 							</h2>
 							<div class="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-[13.5px] text-fg-2">
-								{#if d.rating > 0}<span class="font-semibold text-[#fcd34d]">★ {d.rating.toFixed(1)}</span>{/if}
+								<Rating item={d} />
 								{#if d.runtime}<span>{d.runtime} min</span>{/if}
 								{#if d.type === 'tv' && d.seasons.length}<span
 										>{d.seasons.length} season{d.seasons.length === 1 ? '' : 's'}</span

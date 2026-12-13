@@ -10,6 +10,8 @@ import type {
 } from '$lib/types';
 import { cfg } from '$lib/server/core/config';
 import { cached } from '$lib/server/core/db';
+import { withImdbRatings } from '$lib/server/services/imdb';
+import { meetsRating } from '$lib/ratings';
 import { HttpError, errMsg, mapLimit, normImdb, sleep } from '$lib/server/core/http';
 
 const HOUR = 3600_000;
@@ -106,6 +108,7 @@ async function attachImdb(items: MediaItem[]): Promise<void> {
 	await mapLimit(items, 8, async (it) => {
 		it.imdb = await imdbId(it.type, it.id).catch(() => null);
 	});
+	withImdbRatings(items);
 }
 
 function dedupe(items: MediaItem[]): MediaItem[] {
@@ -160,9 +163,6 @@ export async function genres(type: DiscoverType): Promise<Genre[]> {
 	return tv.filter((g) => ids.has(g.id));
 }
 
-/** Smallest vote count for a rating filter to mean something. */
-const MIN_VOTES = 50;
-
 export async function discover(opts: {
 	type: DiscoverType;
 	sort: Exclude<SortKey, 'all'>;
@@ -181,7 +181,7 @@ export async function discover(opts: {
 	]);
 	const results = [...tv.results, ...movie.results];
 	const pop = (i: MediaItem) => i.popularity ?? 0;
-	if (sort === 'top') results.sort((a, b) => b.rating - a.rating);
+	if (sort === 'top') results.sort((a, b) => (b.imdbRating ?? b.rating) - (a.imdbRating ?? a.rating));
 	else results.sort((a, b) => pop(b) - pop(a));
 	return {
 		page: opts.page,
@@ -218,9 +218,11 @@ async function discoverOne(opts: {
 			p.with_watch_providers = opts.providers.join('|');
 			p.with_watch_monetization_types = 'flatrate';
 		}
+		// Loose TMDB pre-filter (TMDB and IMDb ratings usually differ by less than a point);
+		// the real cut uses the IMDb rating once it's attached below.
 		if (minRating) {
-			p['vote_average.gte'] = minRating;
-			p['vote_count.gte'] = MIN_VOTES;
+			p['vote_average.gte'] = Math.max(0, minRating - 1);
+			p['vote_count.gte'] = 20;
 		}
 		// News and talk shows are noise for a download list.
 		if (type === 'tv') p.without_genres = '10763,10767';
@@ -249,10 +251,8 @@ async function discoverOne(opts: {
 			.map((r: Raw) => mapItem(r, type === 'all' ? undefined : type))
 			.filter(Boolean) as MediaItem[]
 	);
-	// Trending can't filter server-side, so apply the rating filter here.
-	if (minRating && (sort === 'trending' || type === 'all'))
-		items = items.filter((i) => i.rating >= minRating && i.votes >= MIN_VOTES);
 	await attachImdb(items);
+	if (minRating) items = items.filter((i) => meetsRating(i, minRating));
 	return {
 		page: data.page ?? page,
 		totalPages: Math.min(data.total_pages ?? 1, 500),
@@ -285,7 +285,7 @@ export async function details(type: MediaType, id: number): Promise<TitleDetails
 				}
 			: null;
 
-	return {
+	const out: TitleDetails = {
 		...base,
 		imdb: normImdb(r.external_ids?.imdb_id ?? r.imdb_id),
 		backdrop: img(r.backdrop_path, 'w1280'),
@@ -314,15 +314,16 @@ export async function details(type: MediaType, id: number): Promise<TitleDetails
 		nextEpisode: type === 'tv' ? ep(r.next_episode_to_air) : null,
 		originalLanguage: r.original_language ?? null
 	};
+	return withImdbRatings([out])[0];
 }
 
 /** Map an IMDb id (as found on FileList torrents) back to a TMDB title. */
 export async function findByImdb(imdb: string): Promise<MediaItem | null> {
 	const r = await get(`/find/${imdb}`, { external_source: 'imdb_id' }, 30 * DAY);
 	const movie = r.movie_results?.[0];
-	if (movie) return { ...mapItem(movie, 'movie')!, imdb };
+	if (movie) return withImdbRatings([{ ...mapItem(movie, 'movie')!, imdb }])[0];
 	const tv = r.tv_results?.[0];
-	if (tv) return { ...mapItem(tv, 'tv')!, imdb };
+	if (tv) return withImdbRatings([{ ...mapItem(tv, 'tv')!, imdb }])[0];
 	const episode = r.tv_episode_results?.[0];
 	if (episode?.show_id) {
 		const d = await details('tv', episode.show_id);
@@ -336,7 +337,9 @@ export async function findByImdb(imdb: string): Promise<MediaItem | null> {
 			backdrop: d.backdrop,
 			rating: d.rating,
 			votes: d.votes,
-			imdb: d.imdb
+			imdb: d.imdb,
+			imdbRating: d.imdbRating,
+			imdbVotes: d.imdbVotes
 		};
 	}
 	return null;

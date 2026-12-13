@@ -14,9 +14,13 @@ export interface MediaItem {
 	overview: string;
 	poster: string | null;
 	backdrop: string | null;
+	/** TMDB rating (0–10) and vote count */
 	rating: number;
 	votes: number;
 	imdb: string | null;
+	/** IMDb rating and votes, from the daily IMDb dataset; null = not rated / no IMDb id */
+	imdbRating?: number | null;
+	imdbVotes?: number | null;
 	inLibrary?: boolean;
 	/** TMDB popularity (used to merge series + movies) */
 	popularity?: number;

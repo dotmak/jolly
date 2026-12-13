@@ -3,6 +3,7 @@
 	import { api } from '$lib/api';
 	import { ago } from '$lib/format';
 	import { RefreshCw } from '@lucide/svelte';
+	import Rating from '$lib/components/Rating.svelte';
 	import TorrentList from '$lib/components/TorrentList.svelte';
 	import { openTitle } from '$lib/nav';
 	import { app, updateRate } from '$lib/state/app.svelte';
@@ -108,7 +109,7 @@
 							<button class="text-left text-base font-semibold transition-colors hover:text-accent" onclick={() => g.media && openTitle(g.media.type, g.media.id)}>
 								{g.media.title}{#if g.media.year}<span class="ml-[0.3em] font-normal text-muted">({g.media.year})</span>{/if}
 							</button>
-							{#if g.media.rating > 0}<span class="text-[12.5px] font-semibold text-[#fcd34d]">★ {g.media.rating.toFixed(1)}</span>{/if}
+							<span class="text-[12.5px]"><Rating item={g.media} /></span>
 							{#if g.media.inLibrary}<span class="tag blue">In Jellyfin</span>{/if}
 						{:else}
 							<span class="text-base font-semibold text-fg-2">{g.imdb ? `IMDb ${g.imdb}` : 'No IMDb link'}</span>

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { fly } from 'svelte/transition';
+	import { fade, fly } from 'svelte/transition';
 	import { ChevronDown } from '@lucide/svelte';
 	import type { Provider } from '$lib/types';
 
@@ -40,7 +40,8 @@
 		open = !open;
 		if (open) {
 			query = '';
-			queueMicrotask(() => input?.focus());
+			// not on phones: the keyboard would cover the sheet
+			if (!matchMedia('(max-width: 639px)').matches) queueMicrotask(() => input?.focus());
 		}
 	}
 
@@ -59,8 +60,8 @@
 
 <svelte:window onclick={onWindowClick} />
 
-<div class={['flex flex-wrap items-center gap-2', disabled && 'pointer-events-none opacity-45']} bind:this={root}>
-	<button class="chip" class:active={selected.length === 0} onclick={() => onchange([])}>
+<div class={['flex flex-wrap items-center gap-2 max-sm:-mx-3.5 max-sm:w-[calc(100%+28px)] max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:px-3.5 max-sm:[scrollbar-width:none]', disabled && 'pointer-events-none opacity-45']} bind:this={root}>
+	<button class="chip max-sm:-order-2" class:active={selected.length === 0} onclick={() => onchange([])}>
 		All platforms
 	</button>
 	{#each chips as p (p.id)}
@@ -70,29 +71,35 @@
 		</button>
 	{/each}
 	{#if rest.length}
-		<div class="relative">
+		<div class="relative max-sm:-order-1">
 			<button class="chip border-dashed" class:active={open} onclick={openMenu} aria-expanded={open}>
 				More{extraCount ? ` (${extraCount})` : ''}
 				<ChevronDown size={14} class="transition-transform duration-200 {open ? 'rotate-180' : ''}" />
 			</button>
 			{#if open}
+				<button
+					class="fixed inset-0 z-80 cursor-default bg-[#04060a]/60 sm:hidden"
+					aria-label="Close"
+					onclick={() => (open = false)}
+					transition:fade={{ duration: 150 }}
+				></button>
 				<div
-					class="absolute top-[calc(100%+6px)] left-0 z-30 w-[min(300px,calc((100vw-32px)/var(--zoom,1)))] rounded-md border border-line-strong bg-surface p-2 shadow-pop"
+					class="absolute top-[calc(100%+6px)] left-0 z-30 w-[min(300px,calc((100vw-32px)/var(--zoom,1)))] rounded-md border border-line-strong bg-surface p-2 shadow-pop max-sm:fixed max-sm:inset-x-0 max-sm:top-auto max-sm:bottom-[calc(60px+env(safe-area-inset-bottom))] max-sm:z-85 max-sm:w-auto max-sm:rounded-b-none max-sm:border-x-0 max-sm:p-3"
 					role="listbox"
 					transition:fly={{ y: -6, duration: 150 }}
 				>
 					<input
-						class="h-8.5! w-full px-2.5! text-[13px]"
+						class="h-8.5! w-full px-2.5! text-[13px] max-sm:h-10.5! max-sm:text-base"
 						bind:this={input}
 						bind:value={query}
 						onkeydown={onKey}
 						placeholder="Search {rest.length} platforms…"
 						aria-label="Search platforms"
 					/>
-					<ul class="mt-1.5 max-h-70 overflow-y-auto">
+					<ul class="mt-1.5 max-h-70 overflow-y-auto overscroll-contain max-sm:max-h-[50dvh]">
 						{#each matches as p (p.id)}
 							<li>
-								<label class="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-[13px] text-fg transition-colors hover:bg-accent-soft">
+								<label class="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-[13px] text-fg transition-colors hover:bg-accent-soft max-sm:py-2.5 max-sm:text-sm">
 									<input type="checkbox" class="accent-accent" checked={selected.includes(p.id)} onchange={() => toggle(p.id)} />
 									{#if p.logo}<img src={p.logo} alt="" loading="lazy" class="size-5 rounded-[5px]" />{/if}
 									<span>{p.name}</span>

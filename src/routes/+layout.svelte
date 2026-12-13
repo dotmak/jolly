@@ -4,7 +4,7 @@
 	import { page } from '$app/state';
 	import { fade, fly } from 'svelte/transition';
 	import { api } from '$lib/api';
-	import { ArrowDownToLine, Compass, Inbox, LogOut, Menu, Play, Search, Settings, TriangleAlert, X, Zap } from '@lucide/svelte';
+	import { ArrowDownToLine, Compass, Inbox, Ellipsis, LogOut, Play, Search, Settings, TriangleAlert, Zap } from '@lucide/svelte';
 	import RatePill from '$lib/components/RatePill.svelte';
 	import SaveDialog from '$lib/components/SaveDialog.svelte';
 	import TitleModal from '$lib/components/TitleModal.svelte';
@@ -16,17 +16,21 @@
 
 	const isLogin = $derived(page.url.pathname === '/login');
 	const nav = [
-		{ href: '/', label: 'Discover', icon: Compass },
-		{ href: '/search', label: 'Search', icon: Search },
-		{ href: '/latest', label: 'FileList new', icon: Inbox },
-		{ href: '/following', label: 'Following', icon: Zap },
-		{ href: '/downloads', label: 'Downloads', icon: ArrowDownToLine },
-		{ href: '/settings', label: 'Settings', icon: Settings }
+		{ href: '/', label: 'Discover', short: 'Discover', icon: Compass, tab: true },
+		{ href: '/search', label: 'Search', short: 'Search', icon: Search, tab: true },
+		{ href: '/latest', label: 'FileList new', short: 'New', icon: Inbox, tab: false },
+		{ href: '/following', label: 'Following', short: 'Following', icon: Zap, tab: true },
+		{ href: '/downloads', label: 'Downloads', short: 'Downloads', icon: ArrowDownToLine, tab: true },
+		{ href: '/settings', label: 'Settings', short: 'Settings', icon: Settings, tab: false }
 	] as const;
+	// phones: bottom tab bar with the main four; the rest sit under “More”
+	const tabs = nav.filter((n) => n.tab);
+	const more = nav.filter((n) => !n.tab);
 
 	const current = $derived(nav.find((n) => n.href === page.url.pathname));
+	const moreActive = $derived(!!current && !current.tab);
 
-	// Phone menu: closes on navigation and Escape; the page behind it doesn't scroll while open.
+	// Phone “More” sheet: closes on navigation and Escape; the page behind it doesn't scroll while open.
 	let menuOpen = $state(false);
 	$effect(() => {
 		void page.url.pathname;
@@ -162,62 +166,76 @@
 				{/if}
 			</div>
 
-			<!-- phone -->
-			<div class="flex min-w-0 flex-1 items-center justify-end gap-3 md:hidden">
+			<!-- phone: navigation is the tab bar at the bottom -->
+			<div class="flex min-w-0 flex-1 items-center justify-end gap-2.5 md:hidden">
 				{#if current}<span class="truncate text-sm font-medium text-fg-2">{current.label}</span>{/if}
 				{@render qbitDot()}
-				<button
-					class="-mr-2 grid size-11 shrink-0 place-items-center rounded-md text-fg transition-colors active:bg-surface-2"
-					onclick={() => (menuOpen = true)}
-					aria-label="Open menu"
-					aria-expanded={menuOpen}
-					aria-controls="mobile-menu"
-				>
-					<Menu size={22} />
-				</button>
 			</div>
 		</div>
 	</header>
 
+	<!-- phone: bottom tab bar -->
+	<nav
+		class="fixed inset-x-0 bottom-0 z-90 grid grid-cols-5 border-t border-line bg-bg/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-md backdrop-saturate-150 md:hidden"
+		aria-label="Main"
+	>
+		{#each tabs as n (n.href)}
+			{@const active = current?.href === n.href}
+			<a
+				href={n.href}
+				class={['flex h-15 flex-col items-center justify-center gap-1 text-[10.5px] font-medium transition-colors', active ? 'text-fg' : 'text-muted active:text-fg-2']}
+				aria-current={active ? 'page' : undefined}
+			>
+				<span class={['grid h-7 w-12 place-items-center rounded-full transition-colors duration-200', active && 'bg-accent-soft text-accent']}>
+					<n.icon size={20} />
+				</span>
+				{n.short}
+			</a>
+		{/each}
+		<button
+			class={['flex h-15 flex-col items-center justify-center gap-1 text-[10.5px] font-medium transition-colors', moreActive || menuOpen ? 'text-fg' : 'text-muted active:text-fg-2']}
+			onclick={() => (menuOpen = !menuOpen)}
+			aria-expanded={menuOpen}
+			aria-controls="more-sheet"
+		>
+			<span class={['grid h-7 w-12 place-items-center rounded-full transition-colors duration-200', (moreActive || menuOpen) && 'bg-accent-soft text-accent']}>
+				<Ellipsis size={20} />
+			</span>
+			More
+		</button>
+	</nav>
+
 	{#if menuOpen}
-		<div class="fixed inset-0 z-400 md:hidden">
+		<div class="fixed inset-0 z-80 md:hidden">
 			<button
 				class="absolute inset-0 cursor-default bg-[#04060a]/70 backdrop-blur-xs"
-				aria-label="Close menu"
+				aria-label="Close"
 				onclick={() => (menuOpen = false)}
 				transition:fade={{ duration: 150 }}
 			></button>
+			<!-- sits just above the tab bar -->
 			<div
-				id="mobile-menu"
-				class="absolute inset-y-0 right-0 flex w-[min(320px,86vw)] flex-col overflow-y-auto border-l border-line bg-surface pb-[env(safe-area-inset-bottom)] shadow-pop"
+				id="more-sheet"
+				class="absolute inset-x-0 bottom-[calc(60px+env(safe-area-inset-bottom))] flex max-h-[70dvh] flex-col overflow-y-auto rounded-t-lg border-t border-line bg-surface shadow-pop"
 				role="dialog"
-				aria-modal="true"
-				aria-label="Menu"
-				transition:fly={{ x: 320, duration: 220, opacity: 1 }}
+				aria-label="More"
+				transition:fly={{ y: 300, duration: 220, opacity: 1 }}
 			>
-				<div class="flex h-14 shrink-0 items-center justify-between border-b border-line pr-2 pl-5">
-					<span class="font-bold tracking-tight">Jolly</span>
-					<button
-						class="grid size-11 place-items-center rounded-md text-fg-2 transition-colors active:bg-surface-2"
-						onclick={() => (menuOpen = false)}
-						aria-label="Close menu"><X size={22} /></button
-					>
-				</div>
+				<div class="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-line-strong"></div>
 				<nav class="flex flex-col gap-1 p-3">
-					{#each nav as n, i (n.href)}
+					{#each more as n (n.href)}
 						<a
 							href={n.href}
 							class={[
-								'flex h-12 animate-fade-up items-center gap-3.5 rounded-md px-3.5 text-[15px] font-medium transition-colors',
+								'flex h-12 items-center gap-3.5 rounded-md px-3.5 text-[15px] font-medium transition-colors',
 								current?.href === n.href ? 'bg-accent-soft text-fg' : 'text-fg-2 active:bg-surface-2'
 							]}
-							style="animation-delay: {i * 30}ms"
 						>
 							<n.icon size={19} class={current?.href === n.href ? 'text-accent' : ''} />{n.label}
 						</a>
 					{/each}
 				</nav>
-				<div class="mt-auto flex flex-col gap-4 border-t border-line p-5 text-[13px] text-fg-2">
+				<div class="flex flex-col gap-4 border-t border-line p-5 text-[13px] text-fg-2">
 					<div class="flex items-center justify-between gap-3">
 						<span>Display size</span>
 						{@render scaleControl(true)}
@@ -246,7 +264,7 @@
 		</div>
 	{/if}
 
-	<main class="container pb-20">
+	<main class="container pb-20 max-md:pb-[calc(96px+env(safe-area-inset-bottom))]">
 		{@render children()}
 	</main>
 
