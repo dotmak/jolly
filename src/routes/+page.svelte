@@ -166,7 +166,7 @@
 			<button class:active={prefs.type === 'movie'} onclick={() => setType('movie')}>Movies</button>
 			<button class:active={prefs.type === 'all'} onclick={() => setType('all')}>All</button>
 		</div>
-		<div class="chip-scroll flex flex-wrap gap-1.5">
+		<div class="flex flex-wrap gap-1.5 max-sm:-mx-3.5 max-sm:w-[calc(100%+28px)] max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:px-3.5 max-sm:[scrollbar-width:none]">
 			{#each SORTS[prefs.type] as s (s.key)}
 				<button class="chip" class:active={sort === s.key} onclick={() => setSort(s.key)}>{s.label}</button>
 			{/each}
@@ -185,7 +185,7 @@
 		</select>
 	</div>
 	<div class="flex flex-wrap items-center gap-3">
-		<div class="chip-scroll flex flex-wrap gap-1.5" role="group" aria-label="Minimum rating">
+		<div class="flex flex-wrap gap-1.5 max-sm:-mx-3.5 max-sm:w-[calc(100%+28px)] max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:px-3.5 max-sm:[scrollbar-width:none]" role="group" aria-label="Minimum rating">
 			{#each RATINGS as r (r)}
 				<button class="chip sm" class:active={prefs.minRating === r} onclick={() => (prefs.minRating = r)}>
 					{r ? `★ ${r}+` : 'Any rating'}

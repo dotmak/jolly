@@ -241,14 +241,3 @@
 	.page-head p { margin-top: 4px; color: var(--color-muted); }
 }
 
-/* Phones: a row of chips scrolls sideways (edge to edge) instead of wrapping onto many lines. */
-@utility chip-scroll {
-	@media (max-width: 639px) {
-		flex-wrap: nowrap;
-		overflow-x: auto;
-		scrollbar-width: none;
-		width: calc(100% + 28px);
-		margin-inline: -14px;
-		padding-inline: 14px;
-	}
-}

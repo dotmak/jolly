@@ -32,7 +32,7 @@
 		{title}
 	>
 		<span class="size-1.75 rounded-full transition-colors {dot[level]}"></span>
-		<span class="max-[700px]:hidden">FileList API</span>
+		<span class="max-[1500px]:hidden">FileList API</span>
 		<strong class="text-fg tabular-nums">{rate.blockedUntil ? 'paused' : rate.remaining}</strong>{#if !rate.blockedUntil}<span
 				class="-ml-1 text-muted">/{rate.limit}</span
 			>{/if}

@@ -123,13 +123,13 @@
 	{@render children()}
 {:else}
 	<header class="sticky top-0 z-100 border-b border-line bg-bg/80 backdrop-blur-md backdrop-saturate-150">
-		<div class="container flex h-15 items-center gap-7 max-[900px]:gap-3 max-md:h-14">
+		<div class="container flex h-15 items-center gap-6 max-[1100px]:gap-3 max-md:h-14">
 			<a href="/" class="group flex shrink-0 items-center gap-2.5 text-[15px] font-bold tracking-tight">
 				<span
 					class="grid size-7 place-items-center rounded-lg bg-linear-135 from-accent to-pink text-white transition-transform duration-300 group-hover:rotate-[-8deg] group-hover:scale-110"
 					><Play size={14} fill="currentColor" /></span
 				>
-				<span class="max-[900px]:hidden max-md:inline">Jolly</span>
+				<span class="max-[1100px]:hidden max-md:inline">Jolly</span>
 			</a>
 
 			<!-- desktop / TV -->
@@ -138,11 +138,11 @@
 					<a
 						href={n.href}
 						class={[
-							'inline-flex h-9 items-center gap-2 rounded-sm px-3.5 font-medium whitespace-nowrap transition-colors max-[900px]:px-2.75',
+							'inline-flex h-9 items-center gap-2 rounded-sm px-3.5 font-medium whitespace-nowrap transition-colors max-[1100px]:px-2.75',
 							current?.href === n.href ? 'bg-surface-2 text-fg' : 'text-fg-2 hover:bg-surface hover:text-fg'
 						]}
 					>
-						<n.icon size={16} /><span class="max-[900px]:hidden">{n.label}</span>
+						<n.icon size={16} /><span class="max-[1100px]:hidden">{n.label}</span>
 					</a>
 				{/each}
 			</nav>
@@ -154,7 +154,7 @@
 						class="inline-flex h-7.5 items-center gap-1.5 rounded-full border border-line bg-elev px-3 text-[12.5px] text-fg-2"
 						title={app.qbit.ok ? `qBittorrent ${app.qbit.version} connected` : `qBittorrent: ${app.qbit.error}`}
 					>
-						{@render qbitDot()}<span class="max-[900px]:hidden">qBit</span>
+						{@render qbitDot()}<span class="max-[1300px]:hidden">qBit</span>
 					</span>
 				{/if}
 				{#if app.status && !app.status.authDisabled}
@@ -222,7 +222,7 @@
 						<span>Display size</span>
 						{@render scaleControl(true)}
 					</div>
-					<div class="flex flex-wrap items-center gap-2"><RatePill /></div>
+					<div class="flex items-center justify-between gap-3"><span>FileList API</span><RatePill /></div>
 					{#if app.qbit}
 						<div class="flex items-center gap-2">
 							{@render qbitDot()}

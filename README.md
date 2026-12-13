@@ -1,6 +1,20 @@
-# Jolly
+<p align="center">
+  <img src="docs/logo.svg" width="88" alt="Jolly logo">
+</p>
+
+<h1 align="center">Jolly</h1>
 
 Browse what's popular on Netflix, HBO Max, Disney+ and other platforms, see what's available on **FileList**, and send it to **qBittorrent** with one click, into the folder you choose, ready for **Jellyfin**.
+
+<p align="center">
+  <img src="docs/screenshots/discover.webp" alt="Discover: popular series per platform, with FileList availability badges" width="100%">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/title.webp" alt="A title's details: seasons you already have, auto-download, and whole-series download options" width="72%">
+  &nbsp;
+  <img src="docs/screenshots/mobile-discover.webp" alt="Discover on a phone" width="24%">
+</p>
 
 ```
 TMDB (popular per platform) ─► IMDb id ─► FileList search ─► pick folder ─► qBittorrent ─► Jellyfin library
