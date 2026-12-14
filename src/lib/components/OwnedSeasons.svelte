@@ -1,38 +1,8 @@
 <script lang="ts">
-	import { Folder, FolderInput } from '@lucide/svelte';
-	import { pickAndMove } from '$lib/actions/downloads';
 	import { episodeRanges } from '$lib/release';
-	import { app } from '$lib/state/app.svelte';
-	import { toast } from '$lib/state/toast.svelte';
 	import type { Owned, OwnedSeason, TitleDetails } from '$lib/types';
 
-	let { d, owned, onmoved }: { d: TitleDetails; owned: Owned | null; onmoved?: () => void } = $props();
-
-	// ---- where the files are, and moving them (torrents still in qBittorrent) ----------------
-	const torrents = $derived(owned?.torrents ?? []);
-	const folders = $derived([...new Set(torrents.map((t) => t.savePath))]);
-	const canMove = $derived(!!app.status?.library.mode && torrents.length > 0);
-	/** last two parts of a path: "Movies › VisionQuest (2026) [tmdbid-213375]" */
-	const short = (p: string) => p.split(/[\\/]+/).filter(Boolean).slice(-2).join(' › ');
-	let moving = $state(false);
-
-	async function move() {
-		moving = true;
-		try {
-			const to = await pickAndMove(
-				torrents.map((t) => t.hash),
-				{ title: d.title, mediaType: d.type, tmdbId: d.id }
-			);
-			if (to) {
-				toast(`Moving ${d.title} → ${to}`, 'success');
-				onmoved?.();
-			}
-		} catch (e) {
-			toast(e instanceof Error ? e.message : String(e), 'error', 8000);
-		} finally {
-			moving = false;
-		}
-	}
+	let { d, owned }: { d: TitleDetails; owned: Owned | null } = $props();
 
 	const bySeason = $derived(new Map((owned?.seasons ?? []).map((s) => [s.season, s])));
 	const realSeasons = $derived(d.seasons.filter((s) => s.number > 0).map((s) => s.number));
@@ -85,7 +55,6 @@
 	{:else}
 		<span class="tag green" title="Sent to qBittorrent by this app">✓ Downloaded</span>
 	{/if}
-	{@render location()}
 {:else if d.type === 'tv' && owned?.seasons.length}
 	<div class="mt-3 flex flex-wrap items-center gap-1.25" aria-label="Downloaded seasons">
 		<span class="mr-1 text-[12.5px] text-muted" title="Sent from Jolly, or episode files already in your library folder">You have</span>
@@ -94,26 +63,6 @@
 			<span
 				class="animate-fade-up rounded-full border px-2 py-0.5 text-xs font-semibold whitespace-nowrap tabular-nums {chip[v.cls]}" title={v.title}>{v.text}</span>
 		{/each}
-		{@render location()}
 	</div>
 {/if}
-
-{#snippet location()}
-	{#if folders.length}
-		<span class="ml-1 inline-flex min-w-0 items-center gap-1 text-xs text-muted" title={folders.join('\n')}>
-			<Folder size={13} class="shrink-0" />
-			<span class="max-w-80 truncate">{folders.length === 1 ? short(folders[0]) : `${folders.length} folders`}</span>
-		</span>
-		{#if canMove}
-			<button
-				class="btn sm ghost h-6.5! px-2! text-xs text-fg-2"
-				onclick={move}
-				disabled={moving}
-				title="Move {torrents.length === 1 ? 'it' : `all ${torrents.length} torrents`} and the files to another folder"
-			>
-				{#if moving}<span class="spinner size-3!"></span>{:else}<FolderInput size={13} />{/if} Move…
-			</button>
-		{/if}
-	{/if}
-{/snippet}
 

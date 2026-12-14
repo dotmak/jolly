@@ -3,7 +3,7 @@ import type { AddResult, MediaType } from '$lib/types';
 import { infoHash } from '$lib/server/services/bencode';
 import { cfg } from '$lib/server/core/config';
 import { db } from '$lib/server/core/db';
-import { fetchTorrentFile, getStoredTorrent } from '$lib/server/services/filelist';
+import { fetchTorrentFile, getStoredTorrent, resolveMagnet } from '$lib/server/services/ext';
 import { HttpError } from '$lib/server/core/http';
 import { libraryMode, rememberLocation, resolveLocation, titleFolderName } from '$lib/server/actions/library';
 import * as qbit from '$lib/server/services/qbit';
@@ -12,10 +12,9 @@ import { forgetDisk } from '$lib/server/actions/disk';
 
 /**
  * Downloads: everything Jolly does with torrents in qBittorrent.
- *  - sendToQbit      add a FileList / nyaa.si torrent (records it in the download history)
+ *  - sendToQbit      add a EXT.to / nyaa.si torrent (records it in the download history)
  *  - pauseTorrents / resumeTorrents
  *  - removeTorrents  remove from qBittorrent, optionally deleting the files
- *  - moveTorrents    move torrents and their files to another library folder
  */
 
 /** Join paths as qBittorrent sees them – which may be a Windows machine. */
@@ -23,6 +22,19 @@ function joinPath(basePath: string, folder: string): string {
 	const windows = basePath.includes('\\') || /^[A-Za-z]:/.test(basePath);
 	const sep = windows ? '\\' : '/';
 	return basePath.replace(/[\\/]+$/, '') + sep + folder;
+}
+
+function magnetHash(uri: string): string | null {
+	const raw = uri.match(/[?&]xt=urn:btih:([^&]+)/i)?.[1];
+	if (!raw) return null;
+	if (/^[a-f0-9]{40}$/i.test(raw)) return raw.toLowerCase();
+	if (!/^[a-z2-7]{32}$/i.test(raw)) return null;
+	const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+	let bits = '';
+	for (const c of raw.toUpperCase()) bits += alphabet.indexOf(c).toString(2).padStart(5, '0');
+	let hex = '';
+	for (let i = 0; i + 8 <= bits.length; i += 8) hex += Number.parseInt(bits.slice(i, i + 8), 2).toString(16).padStart(2, '0');
+	return hex.length === 40 ? hex : null;
 }
 
 export async function sendToQbit(input: {
@@ -33,7 +45,7 @@ export async function sendToQbit(input: {
 	location?: { path: string; subfolder: string | null };
 }): Promise<AddResult> {
 	const t = getStoredTorrent(input.torrentId);
-	if (!t) throw new HttpError('Unknown torrent – search FileList again and retry', 404);
+	if (!t) throw new HttpError('Unknown torrent – search EXT.to again and retry', 404);
 
 	const q = cfg().qbit;
 	const type = input.mediaType ?? guessMediaType(t);
@@ -55,8 +67,11 @@ export async function sendToQbit(input: {
 		}
 	}
 
-	const file = await fetchTorrentFile(t);
-	const hash = infoHash(file);
+	const magnet = t.source === 'ext' ? await resolveMagnet(t) : null;
+	const file = magnet ? null : await fetchTorrentFile(t);
+	const hash = magnet
+		? magnetHash(magnet)
+		: infoHash(file!);
 
 	const record = () =>
 		db()
@@ -66,17 +81,14 @@ export async function sendToQbit(input: {
 			)
 			.run(t.id, hash, t.name, t.imdb, input.tmdbId ?? null, type, savePath ?? null, Date.now());
 
-	const existing = hash ? await qbit.torrents({ hashes: [hash] }) : [];
-	if (existing.length) {
-		// Record where it really is, not where it would have gone now.
-		savePath = existing[0].savePath || savePath;
+	if (hash && (await qbit.torrents({ hashes: [hash] })).length) {
 		record();
 		throw new HttpError('This torrent is already in qBittorrent', 409);
 	}
 
 	await qbit.ensureCategory(category, basePath);
 	await qbit.addTorrent({
-		file,
+		...(magnet ? { urls: magnet } : { file: file! }),
 		filename: `${t.id}.torrent`,
 		savePath,
 		downloadPath: q.incompletePath || undefined,
@@ -87,20 +99,6 @@ export async function sendToQbit(input: {
 	record();
 	if (pickedRel !== null) rememberLocation(type, pickedRel);
 	return { hash, savePath: savePath ?? null, name: t.name };
-}
-
-/**
- * Move torrents to a folder picked in the UI (relative to LIBRARY_ROOT). qBittorrent moves the
- * files itself; the download history follows so 'what you have' and Following keep finding them.
- */
-export async function moveTorrents(hashes: string[], location: { path: string; subfolder: string | null }): Promise<string> {
-	if (!libraryMode()) throw new HttpError('Moving needs the folder picker (set LIBRARY_ROOT in .env)', 400);
-	const { savePath } = await resolveLocation(location);
-	await qbit.setLocation(hashes, savePath);
-	const update = db().prepare('UPDATE downloads SET save_path = ? WHERE lower(hash) = lower(?)');
-	for (const h of hashes) update.run(savePath, h);
-	forgetDisk();
-	return savePath;
 }
 
 export const pauseTorrents = (hashes: string[]) => qbit.control('pause', hashes);

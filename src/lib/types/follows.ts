@@ -24,7 +24,7 @@ export interface FollowInfo {
 	nextEpisode: EpisodeRef | null;
 	/** episodes (from the start point on) already sent to qBittorrent, newest first */
 	sent: { season: number; episode: number; name: string; addedAt: number }[];
-	/** aired episodes not found on FileList yet */
+	/** aired episodes not found on EXT.to yet */
 	missing: { season: number; episode: number }[];
 }
 

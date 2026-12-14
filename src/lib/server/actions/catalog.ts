@@ -1,14 +1,13 @@
 import type { DiscoverType, MediaItem, Paged } from '$lib/types';
 import { db } from '$lib/server/core/db';
 import { mapLimit } from '$lib/server/core/http';
-import { withImdbRatings } from '$lib/server/services/imdb';
-import { meetsRating } from '$lib/ratings';
 import * as tmdb from '$lib/server/services/tmdb';
+import { applyImdbRatings } from '$lib/server/services/imdb';
 
 /**
- * "All" on the Discover page: every title this app has seen on FileList – from the free
- * "latest torrents" poll and from earlier searches – matched to TMDB (poster, rating,
- * genres, streaming platforms). It never calls the FileList API; it simply grows as the
+ * "All" on the Discover page: every title this app has seen on EXT.to – from the free
+ * earlier EXT.to searches – matched to TMDB (poster, rating,
+ * genres, streaming platforms). It never calls the EXT.to proxy; it simply grows as the
  * poll and normal use discover more titles. New IMDb ids are matched in small batches so
  * TMDB isn't hammered and the page stays fast.
  */
@@ -24,14 +23,14 @@ interface Entry {
 	providers: number[];
 }
 
-/** IMDb ids known to be on FileList that aren't in the catalog yet (or failed long enough ago to retry). */
+/** IMDb ids known to be on EXT.to that aren't in the catalog yet (or failed long enough ago to retry). */
 function pendingIds(): string[] {
 	const d = db();
 	const known = d
 		.prepare(
-			`SELECT imdb FROM fl_torrents WHERE imdb IS NOT NULL
+			`SELECT imdb FROM ext_torrents WHERE imdb IS NOT NULL
 			 UNION
-			 SELECT substr(key, 6) FROM fl_search WHERE key GLOB 'imdb:tt*' AND key NOT GLOB 'imdb:tt*:s*' AND results != '[]'`
+			 SELECT substr(key, 6) FROM ext_search WHERE key GLOB 'imdb:tt*' AND key NOT GLOB 'imdb:tt*:s*' AND results != '[]'`
 		)
 		.all() as { imdb: string }[];
 	const done = new Map(
@@ -52,7 +51,7 @@ function pendingIds(): string[] {
 
 let running: Promise<number> | null = null;
 
-/** Match up to `max` new FileList titles to TMDB. Returns how many are still waiting. */
+/** Match up to `max` new EXT.to titles to TMDB. Returns how many are still waiting. */
 export function grow(max = BATCH): Promise<number> {
 	if (running) return running;
 	running = (async () => {
@@ -95,20 +94,20 @@ export async function query(opts: {
 		.all() as { data: string }[];
 	const providers = new Set(opts.providers);
 	const seen = new Set<string>();
-	let list: MediaItem[] = [];
+	const list: MediaItem[] = [];
 	for (const r of rows) {
 		const e = JSON.parse(r.data) as Entry;
 		const it = e.item;
+		applyImdbRatings([it]); // stored entries may hold an older rating
 		const k = `${it.type}:${it.id}`;
 		if (seen.has(k)) continue; // several IMDb ids can map to one show
 		if (opts.type !== 'all' && it.type !== opts.type) continue;
 		if (providers.size && !e.providers.some((p) => providers.has(p))) continue;
 		if (opts.genre && !e.genres.includes(opts.genre)) continue;
+		if (opts.minRating && (it.rating < opts.minRating || it.votes < 20)) continue;
 		seen.add(k);
 		list.push(it);
 	}
-	withImdbRatings(list);
-	if (opts.minRating) list = list.filter((it) => meetsRating(it, opts.minRating!));
 	list.sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0));
 
 	const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));

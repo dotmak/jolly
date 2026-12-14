@@ -3,7 +3,7 @@ import type { FollowInfo, FollowRequest, Resolution, StoredTorrent, TitleDetails
 import { configured } from '$lib/server/core/config';
 import { db } from '$lib/server/core/db';
 import { sendToQbit } from '$lib/server/actions/downloads';
-import * as fl from '$lib/server/services/filelist';
+import * as ext from '$lib/server/services/ext';
 import { HttpError, errMsg } from '$lib/server/core/http';
 import { diskEpisodes } from '$lib/server/actions/disk';
 import * as tmdb from '$lib/server/services/tmdb';
@@ -14,9 +14,8 @@ import * as tmdb from '$lib/server/services/tmdb';
  * Every check compares the episodes TMDB says have aired (from the follow's start point up to
  * the last aired episode) with what this app has already sent to qBittorrent for that series —
  * manual downloads and "Download all" included, in any quality, packs too — so each episode is
- * only ever downloaded once. Missing episodes are matched against FileList torrents we already
- * know about (the free "latest" poll + earlier searches). Only if that fails does it spend one
- * IMDb search per series, throttled, and only within the automatic-checks budget.
+ * only ever downloaded once. Missing episodes are matched against EXT.to torrents we already
+ * know about from earlier searches. Missing episodes trigger a throttled EXT.to IMDb search.
  */
 
 const HOUR = 3600_000;
@@ -65,7 +64,7 @@ function setFields(tmdbId: number, fields: Partial<Row>) {
 
 /**
  * TMDB's newest episode that is out. TMDB only moves an episode from "next" to "last aired" some
- * time after its air date (and we cache details for hours), while simulcasts are on FileList the
+ * time after its air date (and we cache details for hours), while simulcasts are on EXT.to the
  * same day. So the "next" episode counts as out once its air date has come; the 12 h lead covers
  * releases that land the evening before (air dates are often in the broadcaster's time zone).
  */
@@ -122,9 +121,9 @@ const seriesRef = (r: Row, d: TitleDetails) => ({
 	seasonCount: d.seasons.filter((s) => s.number > 0).length
 });
 
-/** FileList torrents we already know for this series at the wanted quality, single/multi-episode only. */
+/** EXT.to torrents we already know for this series at the wanted quality, single/multi-episode only. */
 function knownTorrents(imdb: string, resolution: Resolution): StoredTorrent[] {
-	const list = db().prepare('SELECT data FROM fl_torrents WHERE imdb = ?').all(imdb) as { data: string }[];
+	const list = db().prepare('SELECT data FROM ext_torrents WHERE imdb = ?').all(imdb) as { data: string }[];
 	return list
 		.map((x) => JSON.parse(x.data) as StoredTorrent)
 		.filter(
@@ -174,7 +173,7 @@ async function grab(r: Row, missing: Ep[]): Promise<number> {
 	return sent;
 }
 
-/** Whether to spend a FileList search on this series now. */
+/** Whether to spend a EXT.to search on this series now. */
 function searchDue(r: Row, d: TitleDetails, missing: Ep[]): boolean {
 	if (!r.imdb || !missing.length) return false;
 	const out = latestOut(d);
@@ -182,8 +181,7 @@ function searchDue(r: Row, d: TitleDetails, missing: Ep[]): boolean {
 	// New episodes usually show up within hours: search every 2 h for a fresh episode, otherwise twice a day.
 	const interval = Date.now() - lastAir < 4 * 24 * HOUR ? 2 * HOUR : 12 * HOUR;
 	if (r.searched_at && Date.now() - r.searched_at < interval) return false;
-	const st = fl.rateStatus();
-	return !st.blockedUntil && st.remaining > st.reserve && st.used < st.autoLimit;
+	return true;
 }
 
 export async function checkFollow(tmdbId: number, opts: { allowSearch?: boolean } = {}): Promise<number> {
@@ -208,7 +206,7 @@ export async function checkFollow(tmdbId: number, opts: { allowSearch?: boolean 
 			const seasons = [...new Set(still.map((m) => m.season))];
 			const latest = latestOut(d)?.season;
 			for (const s of seasons.slice(-2)) {
-				await fl.searchImdb(r.imdb!, { season: s === latest && seasons.length === 1 ? undefined : s, refresh: true });
+				await ext.searchImdb(r.imdb!, { season: s === latest && seasons.length === 1 ? undefined : s, refresh: true, kind: 'tv' });
 			}
 			sent += await grab(r, pending());
 		}
@@ -227,7 +225,7 @@ export function checkAll(opts: { allowSearch?: boolean } = {}): Promise<number> 
 	if (running) return running;
 	running = (async () => {
 		const on = configured();
-		if (!on.qbit || !on.filelist || !on.tmdb) return 0;
+		if (!on.qbit || !on.ext || !on.tmdb) return 0;
 		let total = 0;
 		for (const r of rows()) if (!r.paused) total += await checkFollow(r.tmdb_id, opts);
 		return total;
@@ -285,7 +283,7 @@ export async function get(tmdbId: number): Promise<FollowInfo | null> {
 export async function add(req: FollowRequest): Promise<FollowInfo> {
 	if (!RESOLUTIONS.includes(req.resolution)) throw new HttpError('Invalid quality', 400);
 	const d = await tmdb.details('tv', req.tmdbId);
-	if (!d.imdb) throw new HttpError('This series has no IMDb id, which is needed to match FileList releases', 400);
+	if (!d.imdb) throw new HttpError('This series has no IMDb id, which is needed to match EXT.to releases', 400);
 
 	const last = d.lastEpisode;
 	const next = d.nextEpisode;

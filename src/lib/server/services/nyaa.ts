@@ -7,13 +7,13 @@ import { getSettings } from '$lib/server/core/settings';
 /**
  * nyaa.si – public anime tracker, searched through its RSS feed (no account needed).
  * Results are cached for 30 minutes and requests are spaced out to be polite.
- * Torrents are stored next to FileList's with an id offset, so the normal
+ * Torrents are stored next to EXT.to's with an id offset, so the normal
  * "send to qBittorrent" flow works unchanged (the .torrent link needs no passkey).
  */
 
 const BASE = 'https://nyaa.si';
 const UA = 'Jolly/1.0';
-/** Nyaa torrent #123 is stored as id 10000000123 so it can't collide with FileList ids. */
+/** Nyaa torrent #123 is stored as id 10000000123 so it can't collide with EXT.to ids. */
 export const NYAA_ID_OFFSET = 10_000_000_000;
 const MIN_GAP_MS = 2000;
 const TTL = 30 * 60_000;
@@ -111,12 +111,12 @@ export async function search(query: string): Promise<{ torrents: StoredTorrent[]
 	});
 }
 
-/** Store so /api/qbit/add can find them by id (same table as FileList torrents, imdb = null). */
+/** Store so /api/qbit/add can find them by id (same torrent table, imdb = null). */
 function save(list: StoredTorrent[]) {
 	if (!list.length) return;
 	const d = db();
 	const stmt = d.prepare(
-		`INSERT INTO fl_torrents (id, imdb, data, seen_at) VALUES (?, NULL, ?, ?)
+		`INSERT INTO ext_torrents (id, imdb, data, seen_at) VALUES (?, NULL, ?, ?)
 		 ON CONFLICT(id) DO UPDATE SET data = excluded.data, seen_at = excluded.seen_at`
 	);
 	const now = Date.now();

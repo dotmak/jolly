@@ -46,20 +46,14 @@ function build() {
 				'Netflix,Amazon Prime Video,Apple TV,Apple TV Plus,Apple TV+,Disney Plus,Hulu,HBO Max,Max,Crunchyroll'
 			)
 		},
-		filelist: {
-			baseUrl: url('FILELIST_BASE_URL', 'https://filelist.io'),
-			username: str('FILELIST_USERNAME'),
-			passkey: str('FILELIST_PASSKEY'),
-			hourlyLimit: int('FILELIST_HOURLY_LIMIT', 150),
-			reserve: int('FILELIST_RESERVE', 25),
-			/** max calls per hour automatic availability checks may use (manual searches still get the rest) */
-			autoLimit: int('FILELIST_AUTO_LIMIT', 50),
+		ext: {
+			proxyUrl: url('EXTTORZNAB_URL', 'http://extto:8998'),
+			apiKey: str('EXTTORZNAB_API_KEY', 'jolly-ext-local-key'),
 			/** how long an availability result is trusted before automatic checks search it again */
-			availabilityHours: int('FILELIST_AVAILABILITY_HOURS', 72),
-			cacheHours: int('FILELIST_CACHE_HOURS', 12),
-			pollMinutes: int('FILELIST_POLL_MINUTES', 30),
-			movieCategories: ints('FILELIST_MOVIE_CATEGORIES', '1,2,3,4,6,19,20,26'),
-			tvCategories: ints('FILELIST_TV_CATEGORIES', '21,23,24,27')
+			availabilityHours: int('EXT_AVAILABILITY_HOURS', 72),
+			cacheHours: int('EXT_SEARCH_CACHE_HOURS', 12),
+			movieCategories: ints('EXT_MOVIE_CATEGORIES', '1'),
+			tvCategories: ints('EXT_TV_CATEGORIES', '2,7')
 		},
 		qbit: {
 			url: url('QBIT_URL'),
@@ -104,7 +98,7 @@ export function configured() {
 	const c = cfg();
 	return {
 		tmdb: !!c.tmdb.apiKey,
-		filelist: !!(c.filelist.username && c.filelist.passkey),
+		ext: !!(c.ext.proxyUrl && c.ext.apiKey),
 		qbit: !!c.qbit.url,
 		jellyfin: !!(c.jellyfin.url && c.jellyfin.apiKey)
 	};

@@ -7,7 +7,7 @@
 	import { ago, date } from '$lib/format';
 	import { closeTitle } from '$lib/nav';
 	import { airingSeasons } from '$lib/release';
-	import { app, updateRate } from '$lib/state/app.svelte';
+	import { app } from '$lib/state/app.svelte';
 	import { availability } from '$lib/state/availability.svelte';
 	import { saveDialog } from '$lib/state/save.svelte';
 	import { loadSettings, settings } from '$lib/state/settings.svelte';
@@ -16,23 +16,22 @@
 	import FollowPanel from './FollowPanel.svelte';
 	import NyaaSection from './NyaaSection.svelte';
 	import OwnedSeasons from './OwnedSeasons.svelte';
-	import Rating from './Rating.svelte';
 	import TorrentList from './TorrentList.svelte';
 
 	const sel = $derived(page.state.title);
-	const flOn = $derived(app.status?.configured.filelist ?? false);
+	const extOn = $derived(app.status?.configured.ext ?? false);
 
 	let details = $state<TitleDetails | null>(null);
 	let detailsError = $state<string | null>(null);
 	let result = $state<SearchResponse | null>(null);
-	let flLoading = $state(false);
-	let flError = $state<string | null>(null);
+	let extLoading = $state(false);
+	let extError = $state<string | null>(null);
 	let seasonLoading = $state<number | null>(null);
 	let dialog = $state<HTMLElement>();
 
 	$effect(() => {
 		const s = sel;
-		const enabled = flOn;
+		const enabled = extOn;
 		if (!s) {
 			details = null;
 			result = null;
@@ -58,8 +57,8 @@
 		details = null;
 		detailsError = null;
 		result = null;
-		flError = null;
-		tab = 'filelist';
+		extError = null;
+		tab = 'ext';
 		tabPicked = false;
 		nyaaCount = null;
 		try {
@@ -73,30 +72,29 @@
 
 	function searchUrl(d: TitleDetails, extra: Record<string, string> = {}) {
 		const q = new URLSearchParams(
-			d.imdb ? { imdb: d.imdb } : { q: d.title, kind: d.type }
+				d.imdb ? { imdb: d.imdb, kind: d.type } : { q: d.title, kind: d.type }
 		);
 		for (const [k, v] of Object.entries(extra)) q.set(k, v);
-		return `/api/filelist/search?${q}`;
+		return `/api/ext/search?${q}`;
 	}
 
 	async function loadTorrents(opts: { refresh?: boolean; signal?: AbortSignal } = {}) {
 		const d = details;
 		if (!d) return;
-		flLoading = true;
-		flError = null;
+		extLoading = true;
+		extError = null;
 		try {
 			const r = await api<SearchResponse>(searchUrl(d, opts.refresh ? { refresh: '1' } : {}), {
 				signal: opts.signal
 			});
 			if (details !== d) return;
 			result = r;
-			updateRate(r.rate);
 			if (d.imdb && r.availability) availability.set(d.imdb, r.availability);
 			if (r.warning) toast(r.warning, 'info', 7000);
 		} catch (e) {
-			if (!isAbort(e)) flError = e instanceof Error ? e.message : String(e);
+			if (!isAbort(e)) extError = e instanceof Error ? e.message : String(e);
 		} finally {
-			if (details === d) flLoading = false;
+			if (details === d) extLoading = false;
 		}
 	}
 
@@ -106,7 +104,6 @@
 		seasonLoading = n;
 		try {
 			const r = await api<SearchResponse>(searchUrl(d, { season: String(n) }));
-			updateRate(r.rate);
 			if (details !== d || !result) return;
 			const known = new Set(result.torrents.map((t) => t.id));
 			const extra = r.torrents.filter((t) => !known.has(t.id));
@@ -121,19 +118,19 @@
 
 	// ---- tracker tabs (only when more than one tracker is turned on) -----------------------
 	const tabbed = $derived(!!settings.value?.nyaa.enabled);
-	let tab = $state<'filelist' | 'nyaa'>('filelist');
+	let tab = $state<'ext' | 'nyaa'>('ext');
 	let tabPicked = false;
 	$effect(() => {
 		if (!settings.value) untrack(() => loadSettings().catch(() => {}));
 	});
 	let nyaaCount = $state<number | null>(null);
 
-	function pickTab(t: 'filelist' | 'nyaa') {
+	function pickTab(t: 'ext' | 'nyaa') {
 		tab = t;
 		tabPicked = true;
 	}
 
-	// FileList came back empty but nyaa.si found something → show nyaa.si (unless the user chose a tab).
+	// EXT.to came back empty but nyaa.si found something → show nyaa.si (unless the user chose a tab).
 	$effect(() => {
 		if (tabbed && !tabPicked && result && !result.torrents.length && nyaaCount) tab = 'nyaa';
 	});
@@ -142,8 +139,6 @@
 	// Local data + one qBittorrent call, so refreshing while the page is open is cheap; it also
 	// picks up downloads started from this page.
 	let owned = $state<Owned | null>(null);
-	/** reload right away (e.g. after moving the files) instead of waiting for the next poll */
-	let reloadOwned = () => {};
 	$effect(() => {
 		const d = details;
 		if (!d || !app.status?.configured.qbit) return;
@@ -159,10 +154,6 @@
 			if (!stopped) timer = setTimeout(load, 10_000);
 		};
 		owned = null;
-		reloadOwned = () => {
-			clearTimeout(timer);
-			void load();
-		};
 		void load();
 		return () => {
 			stopped = true;
@@ -171,7 +162,7 @@
 	});
 
 	let nameLoading = $state(false);
-	/** Editable name for the FileList name search; starts as the title without accents/punctuation. */
+	/** Editable name for the EXT.to name search; starts as the title without accents/punctuation. */
 	let nameQuery = $state('');
 	/** a name search replaced the IMDb results – keep the box so another spelling can be tried */
 	let nameSearched = $state(false);
@@ -198,12 +189,11 @@
 		nameLoading = true;
 		try {
 			const q = new URLSearchParams({ q: name.slice(0, 200), kind: d.type });
-			const r = await api<SearchResponse>(`/api/filelist/search?${q}`);
-			updateRate(r.rate);
+			const r = await api<SearchResponse>(`/api/ext/search?${q}`);
 			if (details !== d || !result) return;
 			result.torrents = r.torrents;
 			nameSearched = true;
-			if (!r.torrents.length) toast(`Nothing on FileList named “${name}” – try another spelling`, 'info');
+			if (!r.torrents.length) toast(`Nothing on EXT.to named “${name}” – try another spelling`, 'info');
 		} catch (e) {
 			toast(e instanceof Error ? e.message : String(e), 'error');
 		} finally {
@@ -231,7 +221,7 @@
 			transition:fade={{ duration: 150 }}
 		></button>
 		<div
-			class="relative w-[min(1040px,100%)] overflow-hidden rounded-lg border border-line bg-bg shadow-[0_30px_80px_rgb(0_0_0/0.6)] outline-none max-[700px]:min-h-dvh max-[700px]:rounded-none"
+			class="relative w-[min(1040px,100%)] overflow-hidden rounded-lg border border-line bg-bg shadow-[0_30px_80px_rgb(0_0_0/0.6)] outline-none max-[700px]:min-h-full max-[700px]:rounded-none"
 			role="dialog"
 			aria-modal="true"
 			aria-label={details?.title ?? 'Title'}
@@ -240,7 +230,7 @@
 			transition:fly={{ y: 16, duration: 200 }}
 		>
 			<button
-				class="absolute top-3.5 right-3.5 z-2 grid size-9 place-items-center rounded-full bg-bg/70 transition-[background-color,rotate] duration-200 hover:rotate-90 hover:bg-surface-2"
+				class="absolute top-[calc(14px+env(safe-area-inset-top))] right-3.5 z-2 grid size-9 max-[700px]:fixed max-[700px]:size-10 place-items-center rounded-full bg-bg/70 transition-[background-color,rotate] duration-200 hover:rotate-90 hover:bg-surface-2"
 				aria-label="Close"
 				onclick={closeTitle}><X size={18} /></button
 			>
@@ -279,16 +269,19 @@
 								{#if d.year}<span class="font-normal text-fg-2">({d.year})</span>{/if}
 							</h2>
 							<div class="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-[13.5px] text-fg-2">
-								<Rating item={d} />
+								{#if d.rating > 0}<span class="inline-flex items-center gap-1.5 font-semibold text-[#fcd34d]"
+										>{#if d.ratingSource === 'imdb'}<span class="rounded-[3px] bg-[#f5c518] px-1 text-[11px] font-extrabold text-black">IMDb</span
+											>{d.rating.toFixed(1)}<span class="font-normal text-muted">({d.votes.toLocaleString()})</span>{:else}★ {d.rating.toFixed(1)}{/if}</span
+									>{/if}
 								{#if d.runtime}<span>{d.runtime} min</span>{/if}
 								{#if d.type === 'tv' && d.seasons.length}<span
 										>{d.seasons.length} season{d.seasons.length === 1 ? '' : 's'}</span
 									>{/if}
 								{#if d.genres.length}<span>{d.genres.slice(0, 3).join(' · ')}</span>{/if}
 								{#if d.inLibrary}<span class="tag blue">In Jellyfin</span>{/if}
-								{#if d.type === 'movie'}<OwnedSeasons {d} {owned} onmoved={() => reloadOwned()} />{/if}
+								{#if d.type === 'movie'}<OwnedSeasons {d} {owned} />{/if}
 							</div>
-							{#if d.type === 'tv'}<OwnedSeasons {d} {owned} onmoved={() => reloadOwned()} />{/if}
+							{#if d.type === 'tv'}<OwnedSeasons {d} {owned} />{/if}
 							{#if d.lastEpisode || d.nextEpisode}
 								<div class="flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-fg-2 [&_b]:text-fg">
 									{#if d.lastEpisode}
@@ -313,7 +306,7 @@
 				<div class={pad}>
 					{#if d.tagline}<p class="mb-1.5 text-fg-2 italic">{d.tagline}</p>{/if}
 					{#if d.overview}<p class="max-w-[75ch] leading-relaxed text-fg-2">{d.overview}</p>{/if}
-					<div class="mt-3 -ml-2.5 flex gap-1">
+					<div class="mt-3 -ml-2.5 flex flex-wrap gap-1">
 						{#if d.imdb}
 							<a class="btn sm ghost text-fg-2" href="https://www.imdb.com/title/{d.imdb}/" target="_blank" rel="noreferrer"
 								>IMDb <ExternalLink size={13} /></a
@@ -324,13 +317,13 @@
 						>
 					</div>
 
-					{#if d.type === 'tv' && d.imdb && flOn && app.status?.configured.qbit && d.status !== 'Ended' && d.status !== 'Canceled'}
+					{#if d.type === 'tv' && d.imdb && extOn && app.status?.configured.qbit && d.status !== 'Ended' && d.status !== 'Canceled'}
 						<FollowPanel {d} />
 					{/if}
 
 					{#if tabbed}
 						<div class="mt-7 mb-4 flex gap-1 border-b border-line" role="tablist" aria-label="Trackers">
-							{#each [{ id: 'filelist', label: 'FileList' }, { id: 'nyaa', label: 'nyaa.si' }] as const as t (t.id)}
+							{#each [{ id: 'ext', label: 'EXT.to' }, { id: 'nyaa', label: 'nyaa.si' }] as const as t (t.id)}
 								<button
 									role="tab"
 									class={[
@@ -341,8 +334,8 @@
 									onclick={() => pickTab(t.id)}
 								>
 									{t.label}
-									{#if t.id === 'filelist'}
-										{#if flLoading && !result}<span class="spinner"></span>{:else if result}<span class={tabCount}
+									{#if t.id === 'ext'}
+										{#if extLoading && !result}<span class="spinner"></span>{:else if result}<span class={tabCount}
 												>{result.torrents.length}</span
 											>{/if}
 									{:else if nyaaCount !== null}<span class={tabCount}>{nyaaCount}</span>{/if}
@@ -351,10 +344,10 @@
 						</div>
 					{/if}
 
-					<section class={tabbed ? '' : 'mt-6.5'} hidden={tabbed && tab !== 'filelist'}>
+					<section class={tabbed ? '' : 'mt-6.5'} hidden={tabbed && tab !== 'ext'}>
 						<div class="mb-3.5 flex items-center gap-3">
 							{#if !tabbed}<h3 class="flex items-center gap-2 text-[17px] font-bold">
-									On FileList {#if result}<span class={count}>{result.torrents.length}</span>{/if}
+									On EXT.to {#if result}<span class={count}>{result.torrents.length}</span>{/if}
 								</h3>{/if}
 							{#if result}
 								<span class="text-[12.5px] text-muted">
@@ -362,26 +355,26 @@
 								</span>
 							{/if}
 							<span class="flex-1"></span>
-							{#if flOn && result}
+							{#if extOn && result}
 								<button
 									class="group btn sm"
 									onclick={() => loadTorrents({ refresh: true })}
-									disabled={flLoading}
-									title="Search FileList again (uses 1 API call)"
+									disabled={extLoading}
+									title="Search EXT.to again (uses 1 API call)"
 								>
-									<RefreshCw size={14} class={flLoading ? 'animate-spin' : 'transition-transform duration-500 group-hover:rotate-180'} /> Refresh
+									<RefreshCw size={14} class={extLoading ? 'animate-spin' : 'transition-transform duration-500 group-hover:rotate-180'} /> Refresh
 								</button>
 							{/if}
 						</div>
 
-						{#if !flOn}
+						{#if !extOn}
 							<div class="rounded-sm border border-dashed border-line-strong bg-elev p-3.5 text-fg-2">
-								Set <code>FILELIST_USERNAME</code> and <code>FILELIST_PASSKEY</code> to search FileList.
+								Start the EXT.to proxy and FlareSolverr containers with <code>docker compose up -d</code> to enable search.
 							</div>
-						{:else if flLoading && !result}
-							<div class="flex items-center gap-2.5 py-4.5 text-fg-2"><span class="spinner"></span> Searching FileList…</div>
-						{:else if flError}
-							<div class="error-box">{flError}</div>
+						{:else if extLoading && !result}
+							<div class="flex items-center gap-2.5 py-4.5 text-fg-2"><span class="spinner"></span> Searching EXT.to…</div>
+						{:else if extError}
+							<div class="error-box">{extError}</div>
 						{:else if result}
 							{#if !d.imdb}<p class="text-[12.5px] text-muted">
 									No IMDb id for this title – results are a name search and may include other titles.
@@ -398,14 +391,14 @@
 							/>
 							{#if d.imdb && (!result.torrents.length || nameSearched)}
 								<form class="mt-3 flex flex-col gap-2" onsubmit={searchByName}>
-									<span class="text-[12.5px] text-muted">Some uploads aren't tagged with an IMDb id. Search FileList by name:</span>
+									<span class="text-[12.5px] text-muted">Some uploads aren't tagged with an IMDb id. Search EXT.to by name:</span>
 									<div class="flex gap-2">
 										<input
 											type="search"
 											class="h-8! max-w-105 min-w-0 flex-1 text-[13px]"
 											bind:value={nameQuery}
-											placeholder="Name to search on FileList"
-											aria-label="Name to search on FileList"
+											placeholder="Name to search on EXT.to"
+											aria-label="Name to search on EXT.to"
 										/>
 										<button class="btn sm" disabled={nameLoading || !nameQuery.trim()}>
 											{#if nameLoading}<span class="spinner"></span>{:else}<Search size={14} />{/if}

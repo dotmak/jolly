@@ -1,5 +1,5 @@
 import type { MediaType, SearchResponse, SearchResult } from '$lib/types';
-import * as fl from '$lib/server/services/filelist';
+import * as ext from '$lib/server/services/ext';
 import { HttpError, intParam, normImdb, route } from '$lib/server/core/http';
 
 export const GET = route(async ({ url }): Promise<SearchResponse> => {
@@ -11,17 +11,16 @@ export const GET = route(async ({ url }): Promise<SearchResponse> => {
 	const kind = (['movie', 'tv'].includes(p.get('kind') ?? '') ? p.get('kind') : 'all') as MediaType | 'all';
 
 	let result: SearchResult;
-	if (imdb) result = await fl.searchImdb(imdb, { season, refresh });
-	else if (q) result = await fl.searchName(q, kind, refresh);
+	if (imdb) result = await ext.searchImdb(imdb, { season, refresh, kind });
+	else if (q) result = await ext.searchName(q, kind, refresh);
 	else throw new HttpError('imdb or q is required', 400);
 
 	return {
-		torrents: fl.toPublic(result.torrents),
+		torrents: ext.toPublic(result.torrents),
 		fetchedAt: result.fetchedAt,
 		cached: result.cached,
 		stale: result.stale,
 		warning: result.warning,
-		availability: imdb && !season ? fl.summarize(result.torrents, result.fetchedAt, 'search') : null,
-		rate: fl.rateStatus()
+		availability: imdb && !season ? ext.summarize(result.torrents, result.fetchedAt, 'search') : null,
 	};
 });

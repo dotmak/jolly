@@ -5,8 +5,8 @@ export interface SaveRequest {
 	torrents: TorrentInfo[];
 	mediaType: MediaType;
 	tmdbId: number | null;
-	/** only choose a folder (auto-downloads of a followed series, or moving torrents); nothing is sent */
-	pickOnly?: { title: string; move?: { count: number } };
+	/** only choose a folder (e.g. for auto-downloads of a followed series); nothing is sent */
+	pickOnly?: { title: string };
 }
 
 /** Results per torrent id; torrents that failed are missing. */
@@ -37,19 +37,8 @@ export function requestSave(req: Omit<SaveRequest, 'pickOnly'>): Promise<SaveOut
 }
 
 /** Ask for a folder without downloading anything. */
-export function requestFolder(opts: {
-	mediaType: MediaType;
-	tmdbId: number | null;
-	title: string;
-	/** picking a destination for torrents already in qBittorrent */
-	move?: { count: number };
-}): Promise<PickedFolder | null> {
-	return open({
-		torrents: [],
-		mediaType: opts.mediaType,
-		tmdbId: opts.tmdbId,
-		pickOnly: { title: opts.title, move: opts.move }
-	}) as Promise<PickedFolder | null>;
+export function requestFolder(opts: { mediaType: MediaType; tmdbId: number; title: string }): Promise<PickedFolder | null> {
+	return open({ torrents: [], mediaType: opts.mediaType, tmdbId: opts.tmdbId, pickOnly: { title: opts.title } }) as Promise<PickedFolder | null>;
 }
 
 export function finishSave(result: SaveOutcome | PickedFolder | null) {

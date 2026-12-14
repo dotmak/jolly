@@ -8,17 +8,17 @@
 </script>
 
 {#if checking}
-	<span class="{base} bg-bg/75 font-bold text-fg-2" title="Checking FileList…"
+	<span class="{base} bg-bg/75 font-bold text-fg-2" title="Checking EXT.to…"
 		><span class="size-1.5 animate-pulse rounded-full bg-accent"></span>FL</span
 	>
 {:else if avail?.state === 'yes'}
 	<span
 		class="{base} animate-pop bg-[#10b981]/90 font-bold text-[#04140d]"
-		title="{avail.count}{avail.source === 'index' ? '+' : ''} torrent(s) on FileList{avail.freeleech ? ' · freeleech available' : ''}"
+		title="{avail.count}{avail.source === 'index' ? '+' : ''} torrent(s) on EXT.to{avail.freeleech ? ' · freeleech available' : ''}"
 	>
 		{avail.best ?? 'FL'}<span class="font-semibold opacity-70">{avail.count}{avail.source === 'index' ? '+' : ''}</span>
 		{#if avail.freeleech}<span class="rounded-[3px] bg-[#04140d] px-1 text-[9.5px] text-[#6ee7b7]">FREE</span>{/if}
 	</span>
 {:else if avail?.state === 'no'}
-	<span class="{base} animate-pop bg-bg/75 font-semibold text-fg-2" title="No torrents found on FileList">Not on FL</span>
+	<span class="{base} animate-pop bg-bg/75 font-semibold text-fg-2" title="No torrents found on EXT.to">Not on EXT.to</span>
 {/if}

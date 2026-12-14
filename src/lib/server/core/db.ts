@@ -16,25 +16,21 @@ CREATE TABLE IF NOT EXISTS kv (
 	expires_at INTEGER
 );
 
--- one row per FileList API call, used to enforce the hourly limit across restarts
-CREATE TABLE IF NOT EXISTS fl_calls (ts INTEGER NOT NULL);
-CREATE INDEX IF NOT EXISTS fl_calls_ts ON fl_calls(ts);
-
 -- cached search results (key = imdb:tt123 / imdb:tt123:s2 / name:tv:foo)
-CREATE TABLE IF NOT EXISTS fl_search (
+CREATE TABLE IF NOT EXISTS ext_search (
 	key TEXT PRIMARY KEY,
 	results TEXT NOT NULL,
 	fetched_at INTEGER NOT NULL
 );
 
--- every torrent we have seen (search + latest), incl. the private download link
-CREATE TABLE IF NOT EXISTS fl_torrents (
+-- every torrent found through EXT.to or nyaa.si, including its private server-side link
+CREATE TABLE IF NOT EXISTS ext_torrents (
 	id INTEGER PRIMARY KEY,
 	imdb TEXT,
 	data TEXT NOT NULL,
 	seen_at INTEGER NOT NULL
 );
-CREATE INDEX IF NOT EXISTS fl_torrents_imdb ON fl_torrents(imdb);
+CREATE INDEX IF NOT EXISTS ext_torrents_imdb ON ext_torrents(imdb);
 
 -- torrents sent to qBittorrent from this app
 CREATE TABLE IF NOT EXISTS downloads (
@@ -67,7 +63,7 @@ CREATE TABLE IF NOT EXISTS follows (
 	searched_at INTEGER,
 	last_error TEXT
 );
--- "All" on Discover: every title seen on FileList, matched to TMDB once (no FileList calls)
+-- "All" on Discover: every title seen on EXT.to, matched to TMDB once (no EXT.to calls)
 CREATE TABLE IF NOT EXISTS catalog (
 	imdb TEXT PRIMARY KEY,
 	data TEXT,
@@ -95,6 +91,13 @@ function migrate(d: DatabaseSync): void {
 		(d.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).some((c) => c.name === col);
 	// set when the torrent was removed from qBittorrent together with its files
 	if (!has('downloads', 'files_deleted_at')) d.exec('ALTER TABLE downloads ADD COLUMN files_deleted_at INTEGER');
+	// Drop the superseded provider's cache tables and refresh the EXT.to catalog once.
+	const switched = d.prepare('SELECT 1 FROM kv WHERE key = ?').get('migration:ext-clean-v2');
+	if (!switched) {
+		d.exec("DELETE FROM ext_search; DELETE FROM ext_torrents; DELETE FROM catalog; DELETE FROM kv WHERE key LIKE 'fl:%'");
+		d.prepare('INSERT INTO kv (key, value, expires_at) VALUES (?, ?, NULL)').run('migration:ext-clean-v2', 'true');
+	}
+	d.exec('DROP TABLE IF EXISTS fl_calls; DROP TABLE IF EXISTS fl_search; DROP TABLE IF EXISTS fl_torrents');
 }
 
 export function kvGet<T>(key: string): T | undefined {
@@ -141,7 +144,6 @@ export function cleanup(): void {
 	const now = Date.now();
 	const d = db();
 	d.prepare('DELETE FROM kv WHERE expires_at IS NOT NULL AND expires_at < ?').run(now);
-	d.prepare('DELETE FROM fl_calls WHERE ts < ?').run(now - 2 * 3600_000);
-	d.prepare('DELETE FROM fl_torrents WHERE seen_at < ?').run(now - 60 * 86400_000);
-	d.prepare('DELETE FROM fl_search WHERE fetched_at < ?').run(now - 14 * 86400_000);
+	d.prepare('DELETE FROM ext_torrents WHERE seen_at < ?').run(now - 60 * 86400_000);
+	d.prepare('DELETE FROM ext_search WHERE fetched_at < ?').run(now - 14 * 86400_000);
 }

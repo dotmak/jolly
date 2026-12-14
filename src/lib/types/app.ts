@@ -1,12 +1,11 @@
-import type { RateStatus, Resolution } from './torrents';
+import type { Resolution } from './torrents';
 
 /** The app itself: status shown in the header, and the Settings page. */
 
 export interface AppStatus {
 	user: string | null;
 	authDisabled: boolean;
-	configured: { tmdb: boolean; filelist: boolean; qbit: boolean; jellyfin: boolean };
-	rate: RateStatus | null;
+	configured: { tmdb: boolean; ext: boolean; qbit: boolean; jellyfin: boolean };
 	region: string;
 	preferredResolution: Resolution;
 	library: { mode: 'fs' | 'qbit' | null; root: string | null };

@@ -25,8 +25,18 @@
 	const s = $derived(settings.value);
 	const st = $derived(app.status);
 
+	let vp = $state('');
+	function readViewport() {
+		const v = window.visualViewport;
+		const app = (navigator as Navigator & { standalone?: boolean }).standalone === true || matchMedia('(display-mode: standalone)').matches;
+		vp = `window ${innerWidth}×${innerHeight} · visual ${Math.round(v?.width ?? 0)}×${Math.round(v?.height ?? 0)} (+${Math.round(v?.offsetTop ?? 0)}) · screen ${screen.width}×${screen.height} · ${app ? 'home-screen app' : 'browser tab'}`;
+	}
+
 	onMount(() => {
+		readViewport();
+		addEventListener('resize', readViewport);
 		loadSettings().catch((e) => (error = e instanceof Error ? e.message : String(e)));
+		return () => removeEventListener('resize', readViewport);
 	});
 
 	async function setNyaa(patch: Partial<Nyaa>) {
@@ -58,19 +68,15 @@
 
 	<div class="[&+&]:mt-4.5 [&+&]:border-t [&+&]:border-line [&+&]:pt-4.5">
 		<div class="flex flex-wrap items-center gap-2.5">
-			{@render dot(st?.configured.filelist)}
-			<h3 class="text-[14.5px] font-bold">FileList</h3>
-			<span class="text-[13px] text-muted">private tracker · searched by IMDb id</span>
+			{@render dot(st?.configured.ext)}
+			<h3 class="text-[14.5px] font-bold">EXT.to</h3>
+			<span class="text-[13px] text-muted">public source · searched by IMDb id</span>
 		</div>
-		{#if st?.configured.filelist}
-			<p class="mt-2 text-[13px] text-muted">
-				Connected. API budget: {st.rate?.remaining ?? '–'} of {st.rate?.limit ?? '–'} calls left this hour; automatic checks use at most
-				{st.rate?.autoLimit ?? '–'}.
-			</p>
+		{#if st?.configured.ext}
+			<p class="mt-2 text-[13px] text-muted">Connected. Title searches use IMDb IDs where available.</p>
 		{:else}
 			<p class="mt-2 text-[13px] text-muted">
-				Not configured. Set <code>FILELIST_USERNAME</code> and <code>FILELIST_PASSKEY</code> in <code>.env</code> (passkey: filelist.io →
-				your username → profile options) and restart.
+				Not configured. Set <code>EXTTORZNAB_URL</code> and <code>EXTTORZNAB_API_KEY</code> in <code>.env</code>. Docker starts the EXT.to proxy and Cloudflare resolver automatically.
 			</p>
 		{/if}
 	</div>
@@ -86,7 +92,7 @@
 		{#if s}
 			<p class="mt-2 text-[13px] text-muted">
 				Adds an “On nyaa.si” section to a title's details, searched by its romaji or English name. Downloads go to qBittorrent like any other.
-				Searches are cached for 30 minutes and never touch the FileList budget.
+				Searches are cached for 30 minutes and use a separate source.
 			</p>
 			<div class={['mt-3.5 flex flex-col gap-3 transition-opacity', !s.nyaa.enabled && 'opacity-50']}>
 				<div class="flex flex-wrap items-center gap-2.5">
@@ -106,7 +112,7 @@
 					</div>
 				</div>
 				<div class="flex flex-wrap items-center gap-2.5">
-					<span class="w-23 text-[13px] text-fg-2">Auto-search</span>
+					<span class="w-23 shrink-0 text-[13px] text-fg-2">Auto-search</span>
 					<Switch
 						checked={s.nyaa.autoSearch}
 						label="Search automatically when opening Japanese animation"
@@ -140,5 +146,6 @@
 		Display size: <b>{Math.round(effectiveScale(display.setting) * 100)}%</b>
 		{display.setting === 'auto' ? '(automatic)' : ''} – change it with the − / + buttons in the header. Saved per device.
 	</p>
+	<p class="mt-2 text-[12px] break-words text-muted">Screen: {vp}</p>
 </section>
 

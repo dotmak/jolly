@@ -1,10 +1,35 @@
 # Jolly – generic compose file. Everything machine-specific lives in .env.
 services:
+  flaresolverr:
+    image: ghcr.io/flaresolverr/flaresolverr:latest
+    container_name: jolly-flaresolverr
+    restart: unless-stopped
+    shm_size: 1gb
+    environment:
+      TZ: Europe/Athens
+
+  extto:
+    image: ghcr.io/huseyincig/extto-torznab-proxy:1.0.8
+    container_name: jolly-extto
+    restart: unless-stopped
+    depends_on:
+      - flaresolverr
+    environment:
+      PORT: 8998
+      CONFIG_DIR: /config
+      BASE_URL: ${EXTTORZNAB_BASE_URL:-https://ext.to}
+      FLARESOLVERR_URL: http://flaresolverr:8191/v1
+      API_KEY: ${EXTTORZNAB_API_KEY:-jolly-ext-local-key}
+    volumes:
+      - extto-config:/config
+
   jolly:
     build: .
     image: jolly:latest
     container_name: jolly
     restart: unless-stopped
+    depends_on:
+      - extto
     env_file: .env
     environment:
       PORT: 3000
@@ -33,3 +58,5 @@ volumes:
   # Fixed name, so it's "jolly-data" whatever folder the project is in.
   jolly-data:
     name: jolly-data
+  extto-config:
+    name: jolly-extto-config

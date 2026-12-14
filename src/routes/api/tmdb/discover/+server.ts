@@ -19,7 +19,7 @@ export const GET = route(async ({ url }) => {
 	const page = Math.min(intParam(p.get('page')) ?? 1, 500);
 	const genre = intParam(p.get('genre'));
 
-	// "All" = titles already known to be on FileList – built from cached data, no FileList calls.
+	// "All" = titles already known to be on EXT.to – built from cached data, no EXT.to calls.
 	const result =
 		sort === 'all'
 			? await catalog.query({ type, providers, genre, minRating, page })

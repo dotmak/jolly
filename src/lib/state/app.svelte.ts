@@ -1,5 +1,5 @@
 import { api } from '$lib/api';
-import type { AppStatus, RateStatus } from '$lib/types';
+import type { AppStatus } from '$lib/types';
 
 interface QbitStatus {
 	ok: boolean;
@@ -28,6 +28,3 @@ export async function refreshQbit() {
 	}
 }
 
-export function updateRate(rate: RateStatus | null | undefined) {
-	if (rate && app.status) app.status.rate = rate;
-}

@@ -58,7 +58,7 @@ function historyRows(id: number, imdb: string | null) {
  * What's already there for a title: everything Jolly sent to qBittorrent (with live progress),
  * plus – for series – the episode files found in the library folder, which includes anything
  * downloaded before Jolly existed. Local data, one qBittorrent call and a few (cached) folder
- * listings; no FileList API calls.
+ * listings; no EXT.to proxy requests.
  */
 export async function owned(type: MediaType, id: number): Promise<Owned> {
 	const d = await tmdb.details(type, id);
@@ -68,18 +68,14 @@ export async function owned(type: MediaType, id: number): Promise<Owned> {
 		type === 'tv'
 			? await diskEpisodes({ id, title: d.title, year: d.year, imdb: d.imdb, seasonCount: real.length })
 			: null;
-	if (!rows.length && !library?.size) return { seasons: [], movie: null, torrents: [] };
+	if (!rows.length && !library?.size) return { seasons: [], movie: null };
 
 	// Live progress; torrents removed from qBittorrent (e.g. after finishing) simply have none.
 	const live = new Map<string, number>();
-	const inQbit: Owned['torrents'] = [];
 	const hashes = rows.map((r) => r.hash?.toLowerCase()).filter((h): h is string => !!h);
 	if (hashes.length && configured().qbit) {
 		try {
-			for (const t of await qbit.torrents({ hashes })) {
-				live.set(t.hash.toLowerCase(), t.progress);
-				inQbit.push({ hash: t.hash, name: t.name, savePath: t.savePath });
-			}
+			for (const t of await qbit.torrents({ hashes })) live.set(t.hash.toLowerCase(), t.progress);
 		} catch {
 			/* qBittorrent unreachable – show history only */
 		}
@@ -89,8 +85,7 @@ export async function owned(type: MediaType, id: number): Promise<Owned> {
 	if (type === 'movie') {
 		return {
 			seasons: [],
-			movie: { progress: rows.reduce<number | null>((p, r) => minProgress(p, progressOf(r.hash)), null) },
-			torrents: inQbit
+			movie: { progress: rows.reduce<number | null>((p, r) => minProgress(p, progressOf(r.hash)), null) }
 		};
 	}
 
@@ -111,5 +106,5 @@ export async function owned(type: MediaType, id: number): Promise<Owned> {
 			const full = e.pack || (aired > 0 && episodes.filter((n) => n <= aired).length >= aired);
 			return { season, total, aired, full, episodes, onDisk: [...e.onDisk].sort((a, b) => a - b), progress: e.progress };
 		});
-	return { seasons, movie: null, torrents: inQbit };
+	return { seasons, movie: null };
 }

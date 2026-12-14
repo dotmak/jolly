@@ -97,7 +97,8 @@ export async function ensureCategory(name: string, savePath: string): Promise<vo
 }
 
 export async function addTorrent(opts: {
-	file: Uint8Array<ArrayBuffer>;
+	file?: Uint8Array<ArrayBuffer>;
+	urls?: string;
 	filename: string;
 	savePath?: string;
 	downloadPath?: string;
@@ -106,7 +107,9 @@ export async function addTorrent(opts: {
 	paused?: boolean;
 }): Promise<void> {
 	const fd = new FormData();
-	fd.append('torrents', new Blob([opts.file], { type: 'application/x-bittorrent' }), opts.filename);
+	if (opts.file) fd.append('torrents', new Blob([opts.file], { type: 'application/x-bittorrent' }), opts.filename);
+	if (opts.urls) fd.append('urls', opts.urls);
+	if (!opts.file && !opts.urls) throw new HttpError('A torrent file or magnet URL is required', 400);
 	if (opts.savePath) {
 		fd.append('savepath', opts.savePath);
 		fd.append('autoTMM', 'false');
@@ -194,12 +197,6 @@ export async function listDirectories(dirPath: string): Promise<string[]> {
 export async function remove(hashes: string[], deleteFiles: boolean): Promise<void> {
 	const body = new URLSearchParams({ hashes: hashes.join('|'), deleteFiles: String(deleteFiles) });
 	await ensureOk(await api('/api/v2/torrents/delete', { method: 'POST', body }), 'remove');
-}
-
-/** Move torrents (and their files) to another folder. */
-export async function setLocation(hashes: string[], location: string): Promise<void> {
-	const body = new URLSearchParams({ hashes: hashes.join('|'), location });
-	await ensureOk(await api('/api/v2/torrents/setLocation', { method: 'POST', body }), 'move');
 }
 
 /** Pause/resume; qBittorrent 5 renamed these endpoints to stop/start. */

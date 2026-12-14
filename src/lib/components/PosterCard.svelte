@@ -1,7 +1,6 @@
 <script lang="ts">
 	import type { Availability, MediaItem } from '$lib/types';
 	import AvailabilityBadge from './AvailabilityBadge.svelte';
-	import Rating from './Rating.svelte';
 
 	let {
 		item,
@@ -43,7 +42,11 @@
 					title="Already in your Jellyfin library">In library</span
 				>{/if}
 		</div>
-		<span class="absolute right-2 bottom-2"><Rating {item} variant="poster" /></span>
+		{#if item.rating > 0}<span
+				class="absolute right-2 bottom-2 rounded-[6px] bg-bg/75 px-1.75 py-0.5 text-[11.5px] font-semibold text-[#fcd34d] backdrop-blur-sm"
+				title={item.ratingSource === 'imdb' ? `IMDb ${item.rating.toFixed(1)} (${item.votes.toLocaleString()} votes)` : 'TMDB rating'}
+				>{#if item.ratingSource === 'imdb'}<span class="mr-1 rounded-[3px] bg-[#f5c518] px-1 text-[9.5px] font-extrabold text-black">IMDb</span>{:else}★ {/if}{item.rating.toFixed(1)}</span
+			>{/if}
 	</div>
 	<div class="flex min-w-0 flex-col px-0.5">
 		<span class="truncate font-semibold">{item.title}</span>

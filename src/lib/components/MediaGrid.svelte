@@ -20,12 +20,12 @@
 		hasMore?: boolean;
 		onmore?: () => void;
 		empty?: string;
-		/** honour "Only on FileList" (off for Search: you asked for that title, show it with its badge) */
+		/** honour "Only on EXT.to" (off for Search: you asked for that title, show it with its badge) */
 		filter?: boolean;
 	} = $props();
 
-	const flOn = $derived(app.status?.configured.filelist ?? false);
-	const filtering = $derived(filter && prefs.onlyAvailable && flOn);
+	const extOn = $derived(app.status?.configured.ext ?? false);
+	const filtering = $derived(filter && prefs.onlyAvailable && extOn);
 	const shown = $derived(
 		filtering ? items.filter((i) => i.imdb && availability.get(i.imdb)?.state === 'yes') : items
 	);
@@ -36,16 +36,16 @@
 	);
 	const busy = $derived(checking.size > 0);
 
-	// 1) Cached availability for everything loaded – free, no FileList calls.
+	// 1) Cached availability for everything loaded – free, no EXT.to calls.
 	$effect(() => {
 		const imdbs = items.map((i) => i.imdb).filter((x): x is string => !!x);
-		if (!flOn || !imdbs.length) return;
+		if (!extOn || !imdbs.length) return;
 		untrack(() => void loadCached(imdbs));
 	});
 
-	// 2) Live FileList searches (1 API call each) only for posters actually on screen,
+	// 2) Live EXT.to searches (1 API call each) only for posters actually on screen,
 	//    once they've stayed there briefly – scrolling past titles costs nothing.
-	//    With "Only on FileList" on, unknown titles are hidden, so check everything loaded instead.
+	//    With "Only on EXT.to" on, unknown titles are hidden, so check everything loaded instead.
 	const visible = new Set<string>();
 	let tick = $state(0);
 	let io: IntersectionObserver | undefined;
@@ -82,9 +82,9 @@
 		const auto = prefs.autoCheck;
 		const all = filtering;
 		const loaded = items.map((i) => i.imdb).filter((x): x is string => !!x);
-		// Off by default: badges come from the free cache, and opening a title searches FileList.
-		// Turning "Only on FileList" on is an explicit request, so it checks what's loaded.
-		if (!flOn || (!auto && !all)) return;
+		// Off by default: badges come from the free cache, and opening a title searches EXT.to.
+		// Turning "Only on EXT.to" on is an explicit request, so it checks what's loaded.
+		if (!extOn || (!auto && !all)) return;
 		const ctrl = new AbortController();
 		const t = setTimeout(() => {
 			const targets = all ? loaded : [...visible];
@@ -114,7 +114,7 @@
 	});
 </script>
 
-<div class="grid grid-cols-[repeat(auto-fill,minmax(165px,1fr))] gap-x-4.5 gap-y-7 max-[600px]:grid-cols-[repeat(auto-fill,minmax(118px,1fr))] max-[600px]:gap-x-3 max-[600px]:gap-y-4.5">
+<div class="grid grid-cols-[repeat(auto-fill,minmax(165px,1fr))] gap-x-4.5 gap-y-7 max-[600px]:grid-cols-[repeat(auto-fill,minmax(104px,1fr))] max-[600px]:gap-x-2.5 max-[600px]:gap-y-4">
 	{#each shown as item (item.type + item.id)}
 		<div class="flex min-w-0 animate-fade-up flex-col" use:observe={item.imdb}>
 			<PosterCard
@@ -140,9 +140,9 @@
 		{#if !hidden}
 			{empty}
 		{:else if busy}
-			Checking FileList… {hidden} title{hidden === 1 ? '' : 's'} waiting.
+			Checking EXT.to… {hidden} title{hidden === 1 ? '' : 's'} waiting.
 		{:else}
-			{hidden} title{hidden === 1 ? '' : 's'} hidden by “Only on FileList”{unchecked
+			{hidden} title{hidden === 1 ? '' : 's'} hidden by “Only on EXT.to”{unchecked
 				? ` – ${unchecked} not checked yet (automatic checks may be paused for this hour)`
 				: ''}.
 		{/if}
@@ -152,7 +152,7 @@
 	</div>
 {:else if filtering && hidden > 0}
 	<p class="mt-6 text-center text-[13px] text-muted">
-		{hidden} hidden – {hidden - unchecked} not on FileList{unchecked ? `, ${unchecked} not checked yet` : ''}.
+		{hidden} hidden – {hidden - unchecked} not on EXT.to{unchecked ? `, ${unchecked} not checked yet` : ''}.
 		<button class="ml-1.5 text-accent hover:underline" onclick={() => (prefs.onlyAvailable = false)}>Show all</button>
 	</p>
 {/if}

@@ -7,6 +7,6 @@ export const search = $state<{
 	items: MediaItem[];
 	page: number;
 	totalPages: number;
-	fl: SearchResponse | null;
-	flQuery: string;
-}>({ q: '', ran: '', items: [], page: 0, totalPages: 0, fl: null, flQuery: '' });
+	ext: SearchResponse | null;
+	extQuery: string;
+}>({ q: '', ran: '', items: [], page: 0, totalPages: 0, ext: null, extQuery: '' });

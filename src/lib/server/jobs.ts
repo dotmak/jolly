@@ -1,12 +1,11 @@
 import { cfg, configured } from '$lib/server/core/config';
 import { cleanup, db } from '$lib/server/core/db';
-import { latest, rateStatus } from '$lib/server/services/filelist';
 import * as catalog from '$lib/server/actions/catalog';
 import * as follows from '$lib/server/actions/follows';
 import { errMsg } from '$lib/server/core/http';
-import * as imdb from '$lib/server/services/imdb';
 import * as jellyfin from '$lib/server/services/jellyfin';
 import * as qbit from '$lib/server/services/qbit';
+import { startRatingsJob } from '$lib/server/services/imdb';
 
 let started = false;
 
@@ -16,6 +15,9 @@ export function startJobs(): void {
 	const c = cfg();
 	const on = configured();
 
+	// IMDb ratings for movies: official dataset, refreshed daily.
+	startRatingsJob();
+
 	setInterval(() => {
 		try {
 			cleanup();
@@ -24,36 +26,14 @@ export function startJobs(): void {
 		}
 	}, 30 * 60_000).unref();
 
-	// IMDb ratings: IMDb's free daily dataset, re-downloaded when ours is a day old.
-	const ratings = () =>
-		imdb
-			.refreshRatings()
-			.then((n) => n && console.log(`[jobs] IMDb ratings updated (${n.toLocaleString('en')} titles)`))
-			.catch((e) => console.warn(`[jobs] IMDb ratings: ${errMsg(e)}`));
-	setTimeout(ratings, 20_000).unref();
-	setInterval(ratings, 3 * 3600_000).unref();
-
-	// Poll "latest torrents" so availability badges work without spending search calls.
-	if (on.filelist && c.filelist.pollMinutes > 0) {
-		const pollMs = c.filelist.pollMinutes * 60_000;
-		const poll = async () => {
-			for (const kind of ['tv', 'movie'] as const) {
-				const st = rateStatus();
-				if (st.blockedUntil || st.remaining <= st.reserve) break;
-				await latest(kind, { maxAgeMs: pollMs - 60_000 }).catch((e) =>
-					console.warn(`[jobs] FileList latest (${kind}) failed: ${errMsg(e)}`)
-				);
-			}
-			// Match newly seen FileList titles to TMDB for "All" (TMDB only, no FileList calls).
-			if (on.tmdb) await catalog.grow(200).catch((e) => console.warn(`[jobs] catalog: ${errMsg(e)}`));
-		};
-		setTimeout(poll, 15_000).unref();
-		setInterval(poll, pollMs).unref();
+	if (on.ext && on.tmdb) {
+		const growCatalog = () => catalog.grow(200).catch((e) => console.warn(`[jobs] catalog: ${errMsg(e)}`));
+		setTimeout(growCatalog, 15_000).unref();
+		setInterval(growCatalog, 30 * 60_000).unref();
 	}
 
-	// Followed series: send newly aired episodes to qBittorrent. Uses the torrents the poll above
-	// already fetched; a targeted search per series only when an aired episode is still missing.
-	if (on.filelist && on.qbit && on.tmdb) {
+	// Followed series: search EXT.to only when an aired episode is still missing.
+	if (on.ext && on.qbit && on.tmdb) {
 		const run = () =>
 			follows
 				.checkAll({ allowSearch: true })

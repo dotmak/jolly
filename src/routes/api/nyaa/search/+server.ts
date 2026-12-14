@@ -1,4 +1,4 @@
-import { toPublic } from '$lib/server/services/filelist';
+import { toPublic } from '$lib/server/services/ext';
 import { HttpError, intParam, route } from '$lib/server/core/http';
 import * as nyaa from '$lib/server/services/nyaa';
 import * as tmdb from '$lib/server/services/tmdb';

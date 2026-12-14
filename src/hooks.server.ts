@@ -44,7 +44,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	const { pathname, search } = event.url;
 	const a = cfg().auth;
 
-	// FileList requires auto-download tools to be password protected, so refuse to run open by accident.
+	// Keep the download-capable app behind its login unless explicitly disabled.
 	if (!a.disabled && !a.password) {
 		return new Response(
 			'Jolly: set APP_PASSWORD in your environment (or AUTH_DISABLED=true if you really want no login).',

@@ -1,64 +1,46 @@
-<p align="center">
-  <img src="docs/logo.svg" width="88" alt="Jolly logo">
-</p>
+# Jolly
 
-<h1 align="center">Jolly</h1>
-
-Browse what's popular on Netflix, HBO Max, Disney+ and other platforms, see what's available on **FileList**, and send it to **qBittorrent** with one click, into the folder you choose, ready for **Jellyfin**.
-
-<p align="center">
-  <img src="docs/screenshots/discover.webp" alt="Discover: popular series per platform, with FileList availability badges" width="100%">
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/title.webp" alt="A title's details: seasons you already have, auto-download, and whole-series download options" width="72%">
-  &nbsp;
-  <img src="docs/screenshots/mobile-discover.webp" alt="Discover on a phone" width="24%">
-</p>
+Browse what's popular on Netflix, HBO Max, Disney+ and other platforms, see what's available on **EXT.to**, and send it to **qBittorrent** with one click, into the folder you choose, ready for **Jellyfin**.
 
 ```
-TMDB (popular per platform) ─► IMDb id ─► FileList search ─► pick folder ─► qBittorrent ─► Jellyfin library
+TMDB (popular per platform) ─► IMDb id ─► EXT.to search ─► pick folder ─► qBittorrent ─► Jellyfin library
 ```
 
 ## Features
 
 - **Discover**: popular / new episodes / new releases / top rated / trending, for series, movies or both (**All**). You can filter by streaming platform (in your country), genre and minimum rating. The main platforms are chips; every other platform is in a searchable **More** menu.
-- **IMDb ratings first**: ratings and the rating filter use IMDb, from IMDb's free daily dataset (downloaded once a day, no API key). TMDB is used for the rest of the details, as the second rating, and for titles IMDb hasn't rated yet.
-- **All on FileList**: every title the app has already seen on FileList (from the background poll and your searches), matched to TMDB and filtered like the rest. It costs no FileList API calls and grows over time.
-- **FileList availability badges** on every poster: best quality, number of torrents, and whether freeleech is available. There's also an "Only on FileList" filter.
-- **Title view**: details, latest and next episode, and every FileList torrent with parsed release info (resolution, source, codec, HDR, audio, platform, season/episode, RO subs, freeleech, internal). Torrents can be filtered by quality and season, and a ★ marks the recommended pick.
+- **All on EXT.to**: titles found by searches in the app, matched to TMDB and filtered like the rest. The catalog grows as you search.
+- **EXT.to availability badges** on every poster: best quality, number of torrents. There's also an "Only on EXT.to" filter.
+- **IMDb ratings for movies**: movie ratings (posters, title view, *Top rated* and the minimum-rating filter) come from the official IMDb dataset (`title.ratings.tsv.gz`, ~7 MB from datasets.imdbws.com), downloaded at start-up and refreshed daily into SQLite. Series keep their TMDB rating.
+- **Phones**: bottom tab bar, swipeable filter rows, larger touch targets and safe-area support for notched screens.
+- **Title view**: details, latest and next episode, and every EXT.to torrent with parsed release info (resolution, source, codec, HDR, audio, platform, season/episode, RO subs, seeders and leechers). Torrents can be filtered by quality and season, and a ★ marks the recommended pick.
 - **"Download to…" folder picker**: browse your media drive (e.g. `T:\`) and pick the folder for each download.
   - It remembers the last folder used for movies and for series.
   - It finds the show's or movie's existing folder (`TV Series\The Last of Us (2023)`), so new episodes land next to the old ones.
   - Otherwise it suggests a new `Title (Year) [tmdbid-123]` folder, which Jellyfin matches exactly.
-- **One-click send to qBittorrent**: the server fetches the `.torrent`, so your passkey never reaches the browser. Torrents get a category and tag, and live progress is shown in the app.
+- **One-click send to qBittorrent**: the server resolves the EXT.to magnet link and sends it straight to qBittorrent; search links stay server-side. Torrents get a category and tag, and live progress is shown in the app.
 - **Airing seasons**: for a season that is still airing, episodes are grouped by quality (2160p / 1080p / 720p …) with one **Download all** button per quality. It picks the best release of each episode and skips episodes already sent.
 - **Following (auto-download)**: follow a series in one quality and every new episode is sent to qBittorrent automatically, once. "Once" also counts episodes you downloaded by hand, in any quality, and season packs. You can also follow straight from **Download all**. Manage the queue on the *Following* page: change quality, pause, remove, check now.
-- **FileList new**: the latest 100 uploads, grouped by title with posters.
-- **nyaa.si (optional, for anime)**: turn it on in **Settings**. Titles then get an *On nyaa.si* section, searched automatically for Japanese animation and by button otherwise, using the romaji title. Downloads go to qBittorrent the same way. Anime release names (`[Group] Title - 05 (1080p)`) are parsed for episode, quality and group. Auto-download (Following) uses FileList only.
-- **Settings page**: torrent sources (FileList status and budget, nyaa.si category and filter), the status of each connection, and this device's display size.
+- **nyaa.si (optional, for anime)**: turn it on in **Settings**. Titles then get an *On nyaa.si* section, searched automatically for Japanese animation and by button otherwise, using the romaji title. Downloads go to qBittorrent the same way. Anime release names (`[Group] Title - 05 (1080p)`) are parsed for episode, quality and group. Auto-download (Following) uses EXT.to only.
+- **Settings page**: torrent sources (EXT.to connection, nyaa.si category and filter), the status of each connection, and this device's display size.
 - **Downloads**: live qBittorrent view with pause/resume.
 - **Jellyfin (optional)**: an "In library" badge, plus a library scan when a download finishes.
 - **TVs and other devices**: open it from any device on your network. TVs get a smaller UI automatically, and the **− 100% +** control in the header sets the size per device.
 
-### FileList API budget (150 calls/hour)
+### EXT.to availability searches
 
-- Every call is counted in SQLite, so the limit holds across restarts. The header shows how many calls are left.
-- Search results are cached (12 h by default). A *Refresh* within 2 minutes of the last fetch is ignored.
-- A background poll of *latest torrents* (2 calls every 30 min) fills an index that powers the badges without spending searches.
-- By default posters only show what's already known (free), and FileList is searched when you **open a title**. *Auto-check FileList* (off by default) also searches posters on screen, one at a time, using at most `FILELIST_AUTO_LIMIT` calls per hour (default 50), so manual searches still work. Results are trusted for `FILELIST_AVAILABILITY_HOURS` (default 72). *Only on FileList* (also off by default) checks every loaded title so it can hide the rest.
-- Following: new episodes are matched against uploads the app has already seen (free). Only if an aired episode is still missing does it spend one search for that series. That happens at most every 2 h while the episode is fresh and every 12 h after that, and counts toward `FILELIST_AUTO_LIMIT`.
-- If FileList returns 429, or rejects your credentials, all calls pause for 15 or 10 minutes, so a wrong passkey can't get your account banned.
+- Search results are cached for 12 hours by default. Refreshes within 2 minutes reuse the last result.
+- Opening a title searches EXT.to by IMDb ID when available. **Auto-check EXT.to** searches titles shown in Discover, while **Only on EXT.to** checks titles so it can filter out unavailable results.
+- Following searches EXT.to by IMDb ID when a new aired episode is missing. Checks are throttled to every 2 hours for new episodes and every 12 hours for older ones.
 
 ## Setup (Docker)
 
 ### Before you start
 
-You need four things. Each one is explained in [Where to find each value](#where-to-find-each-value).
+You need three things. Each one is explained in [Where to find each value](#where-to-find-each-value). The app starts the EXT.to proxy and Cloudflare resolver in Docker automatically; no browser or EXT.to account setup is needed.
 
 - [ ] **Docker**. Windows/macOS: install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and start it. Linux: install Docker Engine with the Compose plugin.
 - [ ] A **TMDB API key** (free).
-- [ ] Your **FileList username + passkey**.
 - [ ] **qBittorrent** with its **Web UI turned on** and a password set.
 
 Jellyfin is optional.
@@ -89,8 +71,8 @@ APP_USERNAME=admin
 APP_PASSWORD=a-password-you-choose
 TMDB_API_KEY=eyJhbGciOi...            # your TMDB key
 TMDB_REGION=RO                         # your country
-FILELIST_USERNAME=your_filelist_name
-FILELIST_PASSKEY=0123456789abcdef0123456789abcdef
+EXTTORZNAB_API_KEY=jolly-ext-local-key
+EXTTORZNAB_BASE_URL=https://ext.to
 QBIT_URL=http://host.docker.internal:8080
 QBIT_USERNAME=admin
 QBIT_PASSWORD=your-qbittorrent-webui-password
@@ -109,7 +91,7 @@ The first build takes a few minutes. After that it starts on its own whenever Do
 
 **5. Open it** at **<http://localhost:3000>** and sign in with `APP_USERNAME` / `APP_PASSWORD`.
 
-The header shows a green dot for **FileList** and **qBit** when they're connected. If something is missing, a yellow banner says which setting to fix. Settings (⚙) shows the status of every connection.
+The header shows a green dot for **EXT.to** and **qBit** when they're connected. If something is missing, a yellow banner says which setting to fix. Settings (⚙) shows the status of every connection.
 
 **Done.** To use it on a TV or phone, see [Open it on your TV or phone](#open-it-on-your-tv-or-phone).
 
@@ -125,16 +107,9 @@ The header shows a green dot for **FileList** and **qBit** when they're connecte
 2. Go to <https://www.themoviedb.org/settings/api> and request an API key (choose *Developer*, any app name and URL is fine).
 3. Copy either the **API Key** or the long **API Read Access Token** into `TMDB_API_KEY`. Both work.
 
-#### FileList username + passkey
+#### EXT.to search
 
-The app uses your **passkey**, never your password.
-
-1. Log in to <https://filelist.io>.
-2. Click your **username** at the top, then open **profile options**.
-3. Copy the **Passkey** (32 letters and numbers) into `FILELIST_PASSKEY`.
-4. Put your username exactly as you log in into `FILELIST_USERNAME`.
-
-Keep the passkey private: anyone with it can download on your account. If it leaks, reset it on the same page, update `.env` and run `docker compose up -d`.
+The Docker Compose setup starts an internal EXT.to Torznab proxy and FlareSolverr service. Cloudflare handling runs on the server; nothing opens on your device. Keep `EXTTORZNAB_API_KEY` the same for the app and proxy if you change it.
 
 #### qBittorrent Web UI
 
@@ -142,7 +117,7 @@ In qBittorrent: **Tools → Options → Web UI**:
 
 1. Tick **Web User Interface (Remote control)**.
 2. Leave *IP address* as `*` and *Port* as `8080`.
-3. Set a **username and password** (FileList bans unprotected auto-download setups). Put them in `QBIT_USERNAME` / `QBIT_PASSWORD`.
+3. Set a **username and password** so the Web UI is protected. Put them in `QBIT_USERNAME` / `QBIT_PASSWORD`.
 4. Untick **Enable Host header validation**, or add `host.docker.internal` to its list.
 
 `QBIT_URL` depends on where qBittorrent runs:
@@ -222,8 +197,8 @@ Start with `docker compose logs --tail 50`. Most problems are named there.
 | Page says *"set APP_PASSWORD"* | `APP_PASSWORD` is empty in `.env`. Set it, then `docker compose up -d`. |
 | I changed `.env` but nothing changed | Run `docker compose up -d` (not `restart`). |
 | **qBit** dot is red | Web UI on? Username/password right? Host header validation off? qBittorrent on another machine → use its IP in `QBIT_URL`, and allow port 8080 in that machine's firewall. |
-| *"FileList rejected the credentials"* | Username or passkey wrong (passkey, not password). Fix `.env` and `docker compose up -d`. The app pauses FileList for 10 min after this, so it can't get you banned. |
-| Badges stop appearing for a while | The hourly FileList budget for automatic checks is used up. They resume within the hour; opening a title still searches. |
+| EXT.to search fails | Check `docker compose logs extto flaresolverr`. The proxy handles Cloudflare server-side and reports upstream failures in the app. |
+| Badges do not appear | Open a title to search EXT.to, or enable **Auto-check EXT.to** on Discover. |
 | Folder picker is empty / not shown | Check `LIBRARY_ROOT`. On Windows, see the *File sharing* note above. |
 | Downloads land in the wrong place | `LIBRARY_ROOT` must be the path **qBittorrent** uses, e.g. `T:/`, not a Docker path. |
 | TV/phone can't open it | Same Wi-Fi as the computer? Network set to *Private* and firewall rule added (Windows)? Did the computer's IP change? Test `http://<computer-ip>:3000` on the computer itself first. |
@@ -306,7 +281,7 @@ In `.env` use `QBIT_URL=http://localhost:8080` and set `LIBRARY_MOUNT` to the sa
 - The folder browser only handles paths *relative* to `LIBRARY_ROOT`, and the server rejects anything outside it. Before sending to qBittorrent it turns the path back into qBittorrent's form, e.g. `T:\Media\TV Series\The Last of Us (2023)`.
 - `QBIT_SAVE_PATH_MOVIES` / `QBIT_SAVE_PATH_TV` pre-select a folder the first time. Without them the app looks for folders named like *Movies* or *TV Series*.
 - Set `QBIT_INCOMPLETE_PATH` (or qBittorrent's *Keep incomplete torrents in*) so Jellyfin doesn't index half-downloaded files.
-- Torrents keep seeding from the library folder, which keeps your FileList ratio healthy.
+- Torrents keep seeding from the library folder, which keeps your EXT.to ratio healthy.
 
 ### Networking notes
 
@@ -323,7 +298,7 @@ npm run dev            # http://localhost:5173
 npm run check          # type-check
 ```
 
-Requires Node 22.13+ (uses the built-in `node:sqlite`). Data (cache, API call log, download history, remembered folders) lives in `DATA_DIR` (`./data` locally, the `jolly-data` volume in Docker).
+Requires Node 22.13+ (uses the built-in `node:sqlite`). Data (cache, proxy request log, download history, remembered folders) lives in `DATA_DIR` (`./data` locally, the `jolly-data` volume in Docker).
 
 **Stack**: SvelteKit 2 + Svelte 5 (runes) with the Node adapter. One container, no external database.
 
@@ -336,11 +311,11 @@ src/lib/server/
   core/        plumbing every feature uses
                config (.env), db (SQLite + cache), http (route helper, errors), auth (login, sessions), settings
   services/    one file per outside service – how to talk to it, nothing more
-               tmdb, filelist (rate limiter + cache), nyaa, qbit, jellyfin, bencode (.torrent hashing)
+               tmdb, ext (Torznab proxy + cache), nyaa, qbit, jellyfin, bencode (.torrent hashing)
   actions/     what Jolly does, built on services
                downloads (send, pause, remove), follows (auto-download), owned (what you have),
-               disk (episode files on disk), library (folder picker), catalog ("All on FileList")
-  jobs.ts      background timers: uploads poll, Following check, finished downloads
+               disk (episode files on disk), library (folder picker), catalog ("All on EXT.to")
+  jobs.ts      background timers: catalog refresh, Following check, finished downloads
 src/lib/release/     release names: parse → rank → plan → labels (shared by server and browser)
 src/lib/actions/     browser-side actions (downloads: add, pause, resume, remove)
 src/lib/types/       shared types, by topic: media, torrents, plans, downloads, follows, app
@@ -348,7 +323,7 @@ src/lib/types/       shared types, by topic: media, torrents, plans, downloads, 
 src/lib/state/       browser state (preferences, availability badges, follows, toasts…)
 src/lib/components/  UI components
 src/routes/api/      JSON endpoints – thin: check the input, call an action or service
-src/routes/          pages: Discover, Search, FileList new, Following, Downloads, Settings, Login
+src/routes/          pages: Discover, Search, Following, Downloads, Settings, Login
 src/app.css          Tailwind v4 setup: colour/radius tokens (@theme) and the few shared classes
                      (btn, chip, seg, tag, spinner…). Everything else is Tailwind utilities in the markup.
 ```

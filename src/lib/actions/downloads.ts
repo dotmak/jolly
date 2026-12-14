@@ -1,5 +1,4 @@
 import { ApiError, api } from '$lib/api';
-import { requestFolder } from '$lib/state/save.svelte';
 import type { AddResult, MediaType, TorrentInfo } from '$lib/types';
 
 /**
@@ -9,8 +8,6 @@ import type { AddResult, MediaType, TorrentInfo } from '$lib/types';
  *   addTorrent       send one torrent
  *   addTorrents      send several, one at a time, reporting progress
  *   pauseTorrents / resumeTorrents / removeTorrents
- *   moveTorrents     move torrents (and their files) to another library folder
- *   pickAndMove      choose a folder in the save dialog, then move there
  *
  * Components keep their own UI state (spinners, toasts); these functions only do the work.
  */
@@ -80,26 +77,10 @@ export async function addTorrents(
 	return out;
 }
 
-const control = <T = { ok: true }>(action: 'pause' | 'resume' | 'remove' | 'move', hashes: string[], extra: object = {}) =>
-	api<T>('/api/qbit/action', { json: { action, hashes, ...extra } });
+const control = (action: 'pause' | 'resume' | 'remove', hashes: string[], extra: object = {}) =>
+	api('/api/qbit/action', { json: { action, hashes, ...extra } });
 
 export const pauseTorrents = (hashes: string[]) => control('pause', hashes);
 export const resumeTorrents = (hashes: string[]) => control('resume', hashes);
 /** `deleteFiles` also deletes the downloaded files from disk. */
 export const removeTorrents = (hashes: string[], deleteFiles: boolean) => control('remove', hashes, { deleteFiles });
-/** Resolves with the new folder as qBittorrent sees it. */
-export const moveTorrents = (hashes: string[], location: { path: string; subfolder: string | null }) =>
-	control<{ savePath: string }>('move', hashes, { location }).then((r) => r.savePath);
-
-/**
- * Ask for a folder in the save dialog, then move the torrents there.
- * Resolves with the new folder, or null if the dialog was cancelled.
- */
-export async function pickAndMove(
-	hashes: string[],
-	what: { title: string; mediaType: MediaType; tmdbId: number | null }
-): Promise<string | null> {
-	const picked = await requestFolder({ ...what, move: { count: hashes.length } });
-	if (!picked) return null;
-	return moveTorrents(hashes, { path: picked.path, subfolder: picked.subfolder });
-}

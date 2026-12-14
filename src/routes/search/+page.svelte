@@ -5,15 +5,15 @@
 	import { slide } from 'svelte/transition';
 	import MediaGrid from '$lib/components/MediaGrid.svelte';
 	import TorrentList from '$lib/components/TorrentList.svelte';
-	import { app, updateRate } from '$lib/state/app.svelte';
+	import { app } from '$lib/state/app.svelte';
 	import { search } from '$lib/state/search.svelte';
 	import type { MediaItem, Paged, SearchResponse } from '$lib/types';
 
 	let loading = $state(false);
 	let error = $state<string | null>(null);
-	let flLoading = $state(false);
-	let flError = $state<string | null>(null);
-	const flOn = $derived(app.status?.configured.filelist ?? false);
+	let extLoading = $state(false);
+	let extError = $state<string | null>(null);
+	const extOn = $derived(app.status?.configured.ext ?? false);
 
 	let req = 0;
 	async function run(term: string, more = false) {
@@ -53,19 +53,18 @@
 		return () => clearTimeout(t);
 	});
 
-	async function searchFileList() {
+	async function searchExt() {
 		const term = search.q.trim();
 		if (!term) return;
-		flLoading = true;
-		flError = null;
+		extLoading = true;
+		extError = null;
 		try {
-			search.fl = await api<SearchResponse>(`/api/filelist/search?q=${encodeURIComponent(term)}&kind=all`);
-			search.flQuery = term;
-			updateRate(search.fl.rate);
+			search.ext = await api<SearchResponse>(`/api/ext/search?q=${encodeURIComponent(term)}&kind=all`);
+			search.extQuery = term;
 		} catch (e) {
-			flError = e instanceof Error ? e.message : String(e);
+			extError = e instanceof Error ? e.message : String(e);
 		} finally {
-			flLoading = false;
+			extLoading = false;
 		}
 	}
 </script>
@@ -73,7 +72,7 @@
 <div class="page-head">
 	<div>
 		<h1>Search</h1>
-		<p>Find any movie or series, then check FileList for it.</p>
+		<p>Find any movie or series, then check EXT.to for it.</p>
 	</div>
 </div>
 
@@ -84,25 +83,25 @@
 	<!-- svelte-ignore a11y_autofocus -->
 	<input
 		type="search"
-		class="h-13! flex-1 border-0! bg-transparent! p-0! text-base text-fg"
-		placeholder="Title of a movie or series…" bind:value={search.q} autofocus />
-	{#if flOn}
-		<button class="btn" onclick={searchFileList} disabled={!search.q.trim() || flLoading} title="Raw name search on FileList (uses 1 API call)">
-			{#if flLoading}<span class="spinner"></span>{/if}
-			Search FileList by name
+		class="h-13! min-w-0 flex-1 border-0! bg-transparent! p-0! text-base text-fg"
+		placeholder="Title of a movie or series…" bind:value={search.q} autofocus={!matchMedia("(pointer: coarse)").matches} />
+	{#if extOn}
+		<button class="btn shrink-0" onclick={searchExt} disabled={!search.q.trim() || extLoading} title="Raw name search on EXT.to (uses 1 proxy request)">
+			{#if extLoading}<span class="spinner"></span>{/if}
+			<span class="max-[700px]:hidden">Search EXT.to by name</span><span class="hidden max-[700px]:inline">EXT.to</span>
 		</button>
 	{/if}
 </div>
 
-{#if flError}<div class="error-box mb-5">{flError}</div>{/if}
+{#if extError}<div class="error-box mb-5">{extError}</div>{/if}
 
-{#if search.fl}
+{#if search.ext}
 	<section class="mb-8 rounded-md border border-line bg-surface p-4.5" transition:slide={{ duration: 200 }}>
 		<div class="mb-3.5 flex items-center justify-between">
-			<h2 class="text-base font-bold">FileList results for “{search.flQuery}”</h2>
-			<button class="btn ghost sm" onclick={() => (search.fl = null)}><X size={14} /> Close</button>
+			<h2 class="text-base font-bold">EXT.to results for “{search.extQuery}”</h2>
+			<button class="btn ghost sm" onclick={() => (search.ext = null)}><X size={14} /> Close</button>
 		</div>
-		<TorrentList torrents={search.fl.torrents} />
+		<TorrentList torrents={search.ext.torrents} />
 	</section>
 {/if}
 

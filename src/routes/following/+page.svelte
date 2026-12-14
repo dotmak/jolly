@@ -24,7 +24,7 @@
 			return na.localeCompare(nb) || a.title.localeCompare(b.title);
 		})
 	);
-	const ready = $derived(!!(app.status?.configured.qbit && app.status?.configured.filelist));
+	const ready = $derived(!!(app.status?.configured.qbit && app.status?.configured.ext));
 
 	onMount(() => {
 		loadFollows().catch((e) => (error = e instanceof Error ? e.message : String(e)));
@@ -60,14 +60,14 @@
 		<h1>Following</h1>
 		<p>New episodes of these series are sent to qBittorrent automatically – once each, in the quality you chose.</p>
 	</div>
-	<button class="btn" onclick={check} disabled={followsState.checking || !list.length || !ready} title="Look for new episodes now (may use a few FileList API calls)">
+	<button class="btn" onclick={check} disabled={followsState.checking || !list.length || !ready} title="Look for new episodes now (may use a few EXT.to proxy requests)">
 		{#if followsState.checking}<span class="spinner"></span>{:else}<RefreshCw size={15} />{/if}
 		Check now
 	</button>
 </div>
 
 {#if !ready && app.status}
-	<div class="error-box mb-4">Auto-download needs both FileList and qBittorrent configured.</div>
+	<div class="error-box mb-4">Auto-download needs both EXT.to and qBittorrent configured.</div>
 {/if}
 {#if error}<div class="error-box mb-4">{error}</div>{/if}
 

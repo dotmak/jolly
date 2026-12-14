@@ -1,6 +1,4 @@
-import type { MediaItem } from './media';
-
-/** Torrents and release names: parsed release info, search results, FileList availability and API budget. */
+/** Torrents and release names: parsed release info, search results and availability. */
 
 export type Resolution = '2160p' | '1080p' | '720p' | 'SD';
 
@@ -37,13 +35,13 @@ export interface TorrentInfo {
 	description: string;
 	release: ReleaseInfo;
 	added: { hash: string | null; addedAt: number } | null;
-	/** where the torrent comes from (default FileList) */
-	source?: 'filelist' | 'nyaa';
+	/** where the torrent comes from (default EXT.to) */
+  source?: 'ext' | 'nyaa';
 	/** nyaa.si "trusted" uploader */
 	trusted?: boolean;
 }
 
-/** Torrent as stored server-side. `downloadLink` may contain the FileList passkey and never leaves the server. */
+/** Torrent as stored server-side. `downloadLink` stays on the server. */
 export interface StoredTorrent extends Omit<TorrentInfo, 'added'> {
 	downloadLink: string | null;
 }
@@ -66,18 +64,6 @@ export interface Availability {
 	reason?: string;
 }
 
-export interface RateStatus {
-	limit: number;
-	used: number;
-	remaining: number;
-	reserve: number;
-	/** automatic availability checks stop once `used` reaches this */
-	autoLimit: number;
-	resetAt: number | null;
-	blockedUntil: number | null;
-	blockReason: string | null;
-}
-
 export interface SearchResponse {
 	torrents: TorrentInfo[];
 	fetchedAt: number;
@@ -85,19 +71,4 @@ export interface SearchResponse {
 	stale?: boolean;
 	warning?: string;
 	availability: Availability | null;
-	rate: RateStatus;
-}
-
-export interface LatestGroup {
-	key: string;
-	imdb: string | null;
-	media: MediaItem | null;
-	torrents: TorrentInfo[];
-}
-
-export interface LatestResponse {
-	groups: LatestGroup[];
-	fetchedAt: number;
-	warning?: string;
-	rate: RateStatus;
 }

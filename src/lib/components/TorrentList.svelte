@@ -285,7 +285,7 @@
 	// ---- "also follow": keep downloading future episodes in the same quality --------------
 	let alsoFollow = $state(true);
 	const following = $derived(tmdbId ? (follows.get(tmdbId) ?? null) : null);
-	const canFollow = $derived(isTv && !!tmdbId && !!app.status?.configured.filelist);
+	const canFollow = $derived(isTv && !!tmdbId && !!app.status?.configured.ext);
 
 	$effect(() => {
 		if ((groups.length || plans.some((p) => p.airing.length)) && canFollow && !followsState.loaded)
@@ -332,7 +332,7 @@
 					{#if p.airing.length}<span class="tag blue">{seasonRanges(p.airing)} airing</span>{/if}
 					{#if p.have.length}<span class="tag green" title="Already downloaded – skipped">✓ have {seasonRanges(p.have)}</span>{/if}
 					{#if p.missing.length}
-						<span class="font-mono text-[11.5px] text-muted" title={p.resolution ? `No ${p.resolution} release on FileList for these seasons` : 'Not on FileList in any quality'}>
+						<span class="font-mono text-[11.5px] text-muted" title={p.resolution ? `No ${p.resolution} release on EXT.to for these seasons` : 'Not on EXT.to in any quality'}>
 							{p.resolution ? `no ${p.resolution} for` : 'not available:'} {seasonRanges(p.missing)}
 						</span>
 					{/if}
@@ -460,7 +460,7 @@
 
 {#if !visible.length}
 	<div class="rounded-sm bg-elev p-4.5 text-center text-muted">
-		{torrents.length ? 'No torrents match these filters.' : 'No torrents found on FileList.'}
+		{torrents.length ? 'No torrents match these filters.' : 'No torrents found on EXT.to.'}
 	</div>
 {/if}
 
@@ -545,7 +545,7 @@
 		Missing episodes?
 		<button class="inline-flex items-center gap-1.5 text-accent hover:underline disabled:cursor-default disabled:opacity-60" disabled={seasonLoading !== null} onclick={() => onseason?.(season as number)}>
 			{#if seasonLoading === season}<span class="spinner"></span>{/if}
-			Search FileList for season {season} specifically
+			Search EXT.to for season {season} specifically
 		</button>
 		<span class="muted">(uses 1 API call)</span>
 	</p>

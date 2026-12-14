@@ -66,7 +66,9 @@
 }
 
 @layer base {
-	:root { color-scheme: dark; }
+	:root { color-scheme: dark; -webkit-text-size-adjust: 100%; }
+	html { -webkit-tap-highlight-color: transparent; }
+	body { overscroll-behavior-y: none; }
 
 	html,
 	body {
@@ -110,6 +112,14 @@
 	}
 	input:focus,
 	select:focus { border-color: var(--color-accent); }
+	/* iOS zooms into fields with text under 16px; touch screens also get bigger targets. */
+	@media (pointer: coarse) {
+		input[type='text'],
+		input[type='search'],
+		input[type='password'],
+		input[type='number'],
+		select { font-size: 16px !important; height: 40px; }
+	}
 	select { padding-right: 8px; cursor: pointer; }
 
 	@media (prefers-reduced-motion: reduce) {
@@ -123,7 +133,24 @@
 /* Shared building blocks used across pages. Utilities still win over these when combined. */
 @layer components {
 	.container { max-width: 1480px; margin-inline: auto; padding-inline: 28px; }
-	@media (max-width: 600px) { .container { padding-inline: 14px; } }
+	@media (max-width: 600px) { .container { padding-inline: max(14px, env(safe-area-inset-left)); } }
+
+	/* Phones: chip rows scroll sideways instead of wrapping into tall stacks. */
+	@media (max-width: 700px) {
+		.scroll-row {
+			flex-wrap: nowrap;
+			overflow-x: auto;
+			scrollbar-width: none;
+			margin-inline: -14px;
+			padding-inline: 14px;
+			scroll-padding-inline: 14px;
+			-webkit-overflow-scrolling: touch;
+		}
+		.scroll-row::-webkit-scrollbar { display: none; }
+		.scroll-row > * { flex-shrink: 0; }
+		.page-head { margin: 18px 0 14px; }
+		.page-head h1 { font-size: 22px; }
+	}
 
 	.btn {
 		display: inline-flex;
@@ -149,6 +176,12 @@
 	.btn.danger { background: var(--color-red-soft); color: var(--color-red); border-color: transparent; }
 	.btn.danger:hover:not(:disabled) { background: rgb(248 113 113 / 0.22); }
 	.btn.sm { height: 30px; padding: 0 11px; font-size: 12.5px; }
+	@media (pointer: coarse) {
+		.btn { height: 40px; }
+		.btn.sm { height: 36px; }
+		.chip { height: 36px; }
+		.chip.sm { height: 34px; }
+	}
 
 	.chip {
 		display: inline-flex;
@@ -233,11 +266,6 @@
 	.label-caps { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-muted); }
 
 	.page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin: 30px 0 20px; }
-	@media (max-width: 639px) {
-		.page-head { margin: 18px 0 14px; gap: 12px; }
-		.page-head h1 { font-size: 22px; }
-	}
 	.page-head h1 { font-size: 26px; font-weight: 700; letter-spacing: -0.015em; }
 	.page-head p { margin-top: 4px; color: var(--color-muted); }
 }
-

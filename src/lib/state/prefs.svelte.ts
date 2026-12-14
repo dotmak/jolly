@@ -1,24 +1,23 @@
 import { browser } from '$app/environment';
-import type { DiscoverType, MediaType, SortKey } from '$lib/types';
+import type { DiscoverType, SortKey } from '$lib/types';
 
 export interface Prefs {
 	type: DiscoverType;
 	sort: Record<DiscoverType, SortKey>;
 	genre: Record<DiscoverType, number | null>;
-	/** minimum rating on Discover (IMDb, TMDB as fallback); 0 = any */
+	/** minimum TMDB rating on Discover; 0 = any */
 	minRating: number;
 	/** null = use the server's DEFAULT_PROVIDERS, [] = all platforms */
 	providers: number[] | null;
 	onlyAvailable: boolean;
 	autoCheck: boolean;
-	latestKind: MediaType;
 	/** bumped when a default changes and saved values should be reset once */
 	rev: number;
 }
 
 /**
- * rev 2: "Only on FileList" and "Auto-check FileList" default to off – show everything and
- * search FileList when a title is opened. Devices that saved them as on get reset once.
+ * rev 2: "Only on EXT.to" and "Auto-check EXT.to" default to off – show everything and
+ * search EXT.to when a title is opened. Devices that saved them as on get reset once.
  */
 const REV = 2;
 
@@ -32,7 +31,6 @@ const defaults: Prefs = {
 	providers: null,
 	onlyAvailable: false,
 	autoCheck: false,
-	latestKind: 'tv',
 	rev: REV
 };
 

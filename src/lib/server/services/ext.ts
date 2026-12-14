@@ -1,68 +1,24 @@
 import type {
   Availability,
   MediaType,
-  RateStatus,
   SearchResult,
   StoredTorrent,
   TorrentInfo,
 } from '$lib/types';
 import { bestResolution, parseRelease } from '$lib/release';
 import { cfg } from '$lib/server/core/config';
-import { db, kvGet, kvSet } from '$lib/server/core/db';
+import { db } from '$lib/server/core/db';
 import { HttpError, errMsg, normImdb, sleep } from '$lib/server/core/http';
 
 const HOUR = 3600_000;
-const MIN_GAP_MS = 400; // spacing between consecutive API calls
+const MIN_GAP_MS = 400; // space upstream requests to avoid bursts
 const UA = 'Jolly/1.0';
 
 // ---------------------------------------------------------------------------
-// Rate limiting: every call is recorded in SQLite so the budget survives restarts.
-// ---------------------------------------------------------------------------
-
-interface Block {
-  until: number;
-  reason: string;
-}
-
-export function rateStatus(): RateStatus {
-  const c = cfg().filelist;
-  const row = db()
-    .prepare(
-      'SELECT COUNT(*) AS n, MIN(ts) AS oldest FROM fl_calls WHERE ts > ?',
-    )
-    .get(Date.now() - HOUR) as { n: number; oldest: number | null };
-  const block = kvGet<Block>('fl:block');
-  const blocked = block && block.until > Date.now() ? block : null;
-  return {
-    limit: c.hourlyLimit,
-    used: Number(row.n),
-    remaining: Math.max(0, c.hourlyLimit - Number(row.n)),
-    reserve: c.reserve,
-    autoLimit: Math.max(0, Math.min(c.autoLimit, c.hourlyLimit - c.reserve)),
-    resetAt: row.oldest ? Number(row.oldest) + HOUR : null,
-    blockedUntil: blocked?.until ?? null,
-    blockReason: blocked?.reason ?? null,
-  };
-}
-
-function block(minutes: number, reason: string) {
-  kvSet(
-    'fl:block',
-    { until: Date.now() + minutes * 60_000, reason } satisfies Block,
-    2 * HOUR,
-  );
-}
-
-const clock = (ts: number) =>
-  new Date(ts).toLocaleTimeString('en-GB', {
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-
 let queue: Promise<unknown> = Promise.resolve();
 let lastCall = 0;
 
-/** Serialize API calls so concurrent requests can't burst past the limit. */
+/** Serialize upstream requests so concurrent searches do not burst. */
 function enqueue<T>(fn: () => Promise<T>): Promise<T> {
   const run = queue.then(async () => {
     const wait = lastCall + MIN_GAP_MS - Date.now();
@@ -78,14 +34,69 @@ function enqueue<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 function credentials() {
-  const c = cfg().filelist;
-  if (!c.username || !c.passkey) {
+  const c = cfg().ext;
+  if (!c.proxyUrl || !c.apiKey) {
     throw new HttpError(
-      'FileList is not configured (FILELIST_USERNAME / FILELIST_PASSKEY)',
+      'EXT.to search is not configured (EXTTORZNAB_URL / EXTTORZNAB_API_KEY)',
       503,
     );
   }
   return c;
+}
+
+const xmlText = (s: string) => s
+  .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+  .replace(/<[^>]*>/g, '')
+  .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+  .replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+  .trim();
+const xmlTag = (s: string, name: string) => {
+  const m = s.match(new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)</${name}>`, 'i'));
+  return m ? xmlText(m[1]) : '';
+};
+function itemAttr(xml: string, name: string): string {
+  const re = new RegExp(`<torznab:attr\\b(?=[^>]*\\bname=["']${name}["'])[^>]*\\bvalue=["']([^"']*)["'][^>]*\\/?>(?:</torznab:attr>)?`, 'i');
+  return (xml.match(re)?.[1] ?? '').replace(/&amp;/g, '&').replace(/&quot;/g, '"');
+}
+function itemImdb(xml: string): string | null {
+  const raw = itemAttr(xml, 'imdb') || itemAttr(xml, 'imdbid');
+  return normImdb(raw || xml.match(/imdb[-_ ]?(tt\d{5,10})/i)?.[1] || null);
+}
+function stableId(link: string, guid: string): number {
+  const n = Number(link.match(/[?&]id=(\d+)/)?.[1] ?? guid.match(/(\d{5,})/)?.[1]);
+  if (Number.isSafeInteger(n) && n > 0) return 20_000_000_000 + n;
+  let h = 2166136261;
+  for (const c of `${link}|${guid}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return 20_000_000_000 + (h >>> 0);
+}
+
+function parseTorznab(xml: string, imdb?: string): unknown[] {
+  if (/Cloudflare|challenge|Just a moment/i.test(xml.slice(0, 1000))) {
+    throw new HttpError('EXT.to Cloudflare check could not be completed. Check the ext.to proxy and FlareSolverr containers.', 502);
+  }
+  return [...xml.matchAll(/<item(?:\s[^>]*)?>([\s\S]*?)<\/item>/gi)].map(([, item]) => {
+    const name = xmlTag(item, 'title');
+    const link = xmlTag(item, 'link') || xmlTag(item, 'enclosure');
+    if (!name || !link) return null;
+    const enclosureUrl = item.match(/<enclosure\b[^>]*\burl=["']([^"']+)/i)?.[1];
+    const downloadLink = enclosureUrl ? xmlText(enclosureUrl) : link;
+    const cat = itemAttr(item, 'category') || '';
+    const size = Number(itemAttr(item, 'size') || item.match(/<enclosure\b[^>]*\blength=["'](\d+)/i)?.[1] || 0);
+    const seeders = Number(itemAttr(item, 'seeders')) || 0;
+    const leechers = Number(itemAttr(item, 'peers')) || 0;
+    const date = Date.parse(xmlTag(item, 'pubDate'));
+    const desc = xmlTag(item, 'description');
+    return {
+      id: stableId(downloadLink, xmlTag(item, 'guid')),
+      name, imdb: itemImdb(item) || imdb || null,
+      category: cat || 'EXT.to', size, seeders, leechers,
+      times_completed: Number(itemAttr(item, 'grabs')) || 0,
+      files: 0, freeleech: false, doubleup: false, internal: false,
+      upload_date: Number.isFinite(date) ? date : null,
+      small_description: desc,
+      download_link: downloadLink, source: 'ext'
+    };
+  }).filter(Boolean);
 }
 
 async function apiCall(
@@ -93,94 +104,39 @@ async function apiCall(
 ): Promise<unknown> {
   const c = credentials();
   return enqueue(async () => {
-    const st = rateStatus();
-    if (st.blockedUntil) {
-      throw new HttpError(
-        `FileList API paused until ${clock(st.blockedUntil)}: ${st.blockReason}`,
-        429,
-      );
-    }
-    if (st.remaining <= 0) {
-      throw new HttpError(
-        `FileList hourly API budget used up (${st.limit}/h). Next call frees up at ${clock(st.resetAt ?? Date.now() + HOUR)}.`,
-        429,
-      );
-    }
-    db().prepare('INSERT INTO fl_calls (ts) VALUES (?)').run(Date.now());
-
-    const url = new URL('/api.php', c.baseUrl);
-    for (const [k, v] of Object.entries(params)) {
-      if (v !== undefined && v !== '') url.searchParams.set(k, String(v));
+    const url = new URL('/api', c.proxyUrl);
+    url.searchParams.set('apikey', c.apiKey);
+    const type = String(params.type ?? 'name');
+    const query = String(params.query ?? '');
+    const categories = String(params.category ?? '');
+    if (type === 'imdb') {
+      if (params.kind === 'movie' || params.kind === 'tv') {
+        url.searchParams.set('t', params.kind === 'movie' ? 'movie' : 'tvsearch');
+        url.searchParams.set('imdbid', query);
+      } else {
+        url.searchParams.set('t', 'search');
+        url.searchParams.set('q', query);
+      }
+      if (params.season) url.searchParams.set('season', String(params.season));
+    } else {
+      url.searchParams.set('t', 'search');
+      if (query) url.searchParams.set('q', query);
+      if (params.kind !== 'all' && categories) url.searchParams.set('ext_cat', params.kind === 'movie' ? '1' : '2');
     }
 
     let res: Response;
     try {
       res = await fetch(url, {
-        headers: {
-          // Header auth keeps the passkey out of URLs and logs.
-          Authorization: `Basic ${Buffer.from(`${c.username}:${c.passkey}`).toString('base64')}`,
-          Accept: 'application/json',
-          'User-Agent': UA,
-        },
-        signal: AbortSignal.timeout(20_000),
+        headers: { Accept: 'application/rss+xml, application/xml, text/xml' },
+        signal: AbortSignal.timeout(130_000),
       });
     } catch (e) {
-      throw new HttpError(`Could not reach FileList: ${errMsg(e)}`, 502);
+      throw new HttpError(`Could not reach the EXT.to proxy at ${c.proxyUrl}: ${errMsg(e)}`, 502);
     }
-
     const text = await res.text();
-    let body: unknown = null;
-    try {
-      body = text ? JSON.parse(text) : null;
-    } catch {
-      /* non-JSON */
-    }
-    const serverMsg =
-      body &&
-      typeof body === 'object' &&
-      !Array.isArray(body) &&
-      'error' in body
-        ? String((body as { error: unknown }).error)
-        : null;
-
-    if (!res.ok) {
-      switch (res.status) {
-        case 400:
-          throw new HttpError(
-            `FileList: invalid search/filter${serverMsg ? ` (${serverMsg})` : ''}`,
-            400,
-          );
-        case 401:
-        case 403:
-          // Don't keep hammering with bad credentials – FileList bans after repeated failures.
-          block(10, 'authentication failed');
-          throw new HttpError(
-            `FileList rejected the credentials${serverMsg ? `: ${serverMsg}` : ''}. Check FILELIST_USERNAME / FILELIST_PASSKEY.`,
-            502,
-          );
-        case 429:
-          block(15, 'FileList reported the rate limit was reached');
-          throw new HttpError(
-            'FileList rate limit reached – pausing API calls for 15 minutes.',
-            429,
-          );
-        case 503:
-          throw new HttpError(
-            'FileList API is temporarily unavailable (503).',
-            503,
-          );
-        default:
-          throw new HttpError(`FileList API error (${res.status})`, 502);
-      }
-    }
-    if (serverMsg) throw new HttpError(`FileList: ${serverMsg}`, 502);
-    if (body === null && text.trim()) {
-      throw new HttpError(
-        'FileList returned an unexpected (non-JSON) response',
-        502,
-      );
-    }
-    return body;
+    if (!res.ok) throw new HttpError(`EXT.to proxy returned HTTP ${res.status}`, 502);
+    if (!text.includes('<rss') && !text.includes('<channel')) throw new HttpError('EXT.to proxy returned an invalid Torznab response', 502);
+    return parseTorznab(text, type === 'imdb' ? query : undefined);
   });
 }
 
@@ -195,7 +151,7 @@ const num = (v: unknown) => {
   return Number.isFinite(n) ? n : 0;
 };
 
-/** FileList timestamps are "YYYY-MM-DD HH:MM:SS" in Romanian local time. */
+/** Accept epoch timestamps and standard Torznab RFC 822 dates. */
 function parseUploadDate(v: unknown): number | null {
   if (typeof v === 'number') return v > 1e12 ? v : v * 1000;
   if (typeof v !== 'string' || !v) return null;
@@ -257,6 +213,7 @@ function normalize(raw: any): StoredTorrent | null {
     release: parseRelease(name, category),
     downloadLink:
       typeof raw.download_link === 'string' ? raw.download_link : null,
+    source: raw.source === 'nyaa' ? 'nyaa' : 'ext',
   };
 }
 
@@ -273,7 +230,7 @@ function saveTorrents(list: StoredTorrent[]) {
   if (!list.length) return;
   const d = db();
   const stmt = d.prepare(
-    `INSERT INTO fl_torrents (id, imdb, data, seen_at) VALUES (?, ?, ?, ?)
+    `INSERT INTO ext_torrents (id, imdb, data, seen_at) VALUES (?, ?, ?, ?)
 		 ON CONFLICT(id) DO UPDATE SET imdb = excluded.imdb, data = excluded.data, seen_at = excluded.seen_at`,
   );
   const now = Date.now();
@@ -289,7 +246,7 @@ function saveTorrents(list: StoredTorrent[]) {
 
 export function getStoredTorrent(id: number): StoredTorrent | null {
   const row = db()
-    .prepare('SELECT data FROM fl_torrents WHERE id = ?')
+    .prepare('SELECT data FROM ext_torrents WHERE id = ?')
     .get(id) as { data: string } | undefined;
   return row ? (JSON.parse(row.data) as StoredTorrent) : null;
 }
@@ -331,16 +288,18 @@ async function searchCached(
   key: string,
   params: Record<string, string | number | undefined>,
   refresh = false,
-  ttl = cfg().filelist.cacheHours * HOUR,
+  ttl = cfg().ext.cacheHours * HOUR,
 ): Promise<SearchResult> {
   const row = db()
-    .prepare('SELECT results, fetched_at FROM fl_search WHERE key = ?')
+    .prepare('SELECT results, fetched_at FROM ext_search WHERE key = ?')
     .get(key) as { results: string; fetched_at: number } | undefined;
   const age = row ? Date.now() - Number(row.fetched_at) : Infinity;
-  // A "refresh" within 2 minutes of the last fetch is ignored to protect the budget.
+  // Avoid repeated upstream calls when a title is refreshed immediately.
   if (row && (age < 2 * 60_000 || (!refresh && age < ttl))) {
-    return {
-      torrents: JSON.parse(row.results),
+    const torrents = JSON.parse(row.results) as StoredTorrent[];
+    // Drop legacy EXT.to cache entries after changing providers.
+    if (!torrents.length || torrents.every((t) => t.source === 'ext')) return {
+      torrents,
       fetchedAt: Number(row.fetched_at),
       cached: true,
     };
@@ -356,14 +315,14 @@ async function searchCached(
       saveTorrents(torrents);
       db()
         .prepare(
-          `INSERT INTO fl_search (key, results, fetched_at) VALUES (?, ?, ?)
+          `INSERT INTO ext_search (key, results, fetched_at) VALUES (?, ?, ?)
 					 ON CONFLICT(key) DO UPDATE SET results = excluded.results, fetched_at = excluded.fetched_at`,
         )
         .run(key, JSON.stringify(torrents), fetchedAt);
       return { torrents, fetchedAt, cached: false };
     } catch (e) {
-      // Serve stale results rather than nothing when the budget is exhausted etc.
-      if (row) {
+      // Serve stale results rather than nothing when the upstream source is unavailable.
+      if (row && (JSON.parse(row.results) as StoredTorrent[]).every((t) => t.source === 'ext')) {
         return {
           torrents: JSON.parse(row.results),
           fetchedAt: Number(row.fetched_at),
@@ -381,7 +340,7 @@ async function searchCached(
 
 export function searchImdb(
   imdb: string,
-  opts: { season?: number; refresh?: boolean } = {},
+  opts: { season?: number; refresh?: boolean; kind?: MediaType | 'all' } = {},
 ) {
   return searchCached(
     `imdb:${imdb}${opts.season ? `:s${opts.season}` : ''}`,
@@ -390,13 +349,14 @@ export function searchImdb(
       type: 'imdb',
       query: imdb,
       season: opts.season,
+      kind: opts.kind,
     },
     opts.refresh,
   );
 }
 
 function categoriesFor(kind: MediaType | 'all'): number[] {
-  const c = cfg().filelist;
+  const c = cfg().ext;
   if (kind === 'movie') return c.movieCategories;
   if (kind === 'tv') return c.tvCategories;
   return [...c.movieCategories, ...c.tvCategories];
@@ -413,46 +373,11 @@ export function searchName(
       action: 'search-torrents',
       type: 'name',
       query,
+      kind,
       category: categoriesFor(kind).join(',') || undefined,
     },
     refresh,
   );
-}
-
-// ---------------------------------------------------------------------------
-// Latest torrents (also feeds the local index used for availability badges)
-// ---------------------------------------------------------------------------
-
-interface LatestCache {
-  torrents: StoredTorrent[];
-  fetchedAt: number;
-}
-
-export async function latest(
-  kind: MediaType,
-  opts: { refresh?: boolean; maxAgeMs?: number } = {},
-): Promise<LatestCache & { warning?: string }> {
-  const key = `fl:latest:${kind}`;
-  const hit = kvGet<LatestCache>(key);
-  const maxAge = opts.refresh ? 2 * 60_000 : (opts.maxAgeMs ?? 15 * 60_000);
-  if (hit && Date.now() - hit.fetchedAt < maxAge) return hit;
-  try {
-    const torrents = toList(
-      await apiCall({
-        action: 'latest-torrents',
-        limit: 100,
-        category: categoriesFor(kind).join(',') || undefined,
-      }),
-    );
-    saveTorrents(torrents);
-    const value = { torrents, fetchedAt: Date.now() };
-    kvSet(key, value, 7 * 24 * HOUR);
-    return value;
-  } catch (e) {
-    if (hit)
-      return { ...hit, warning: e instanceof Error ? e.message : String(e) };
-    throw e;
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -483,15 +408,15 @@ const UNKNOWN: Availability = {
   source: null,
 };
 
-/** Availability from cache only – never spends API budget. */
+/** Availability from cache only; it does not make an upstream request. */
 export function availabilityFromCache(imdb: string): Availability {
   const row = db()
-    .prepare('SELECT results, fetched_at FROM fl_search WHERE key = ?')
+    .prepare('SELECT results, fetched_at FROM ext_search WHERE key = ?')
     .get(`imdb:${imdb}`) as { results: string; fetched_at: number } | undefined;
   if (row)
     return summarize(JSON.parse(row.results), Number(row.fetched_at), 'search');
   const indexed = db()
-    .prepare('SELECT data FROM fl_torrents WHERE imdb = ?')
+    .prepare('SELECT data FROM ext_torrents WHERE imdb = ?')
     .all(imdb) as { data: string }[];
   if (indexed.length)
     return summarize(
@@ -503,25 +428,20 @@ export function availabilityFromCache(imdb: string): Availability {
 }
 
 /**
- * Availability for automatic badge checks. Searches FileList only when nothing is known
- * (or the last search is older than FILELIST_AVAILABILITY_HOURS), and only while the
- * hour's usage is under FILELIST_AUTO_LIMIT, so manual searches keep their budget.
+ * Search EXT.to for automatic badge checks when no fresh availability is cached.
  */
 export async function availabilityLive(imdb: string): Promise<Availability> {
   const current = availabilityFromCache(imdb);
-  const ttl = cfg().filelist.availabilityHours * HOUR;
+  const ttl = cfg().ext.availabilityHours * HOUR;
   const fresh =
     current.source === 'search' && Date.now() - (current.checkedAt ?? 0) < ttl;
   if (fresh || current.source === 'index') return current;
 
-  const st = rateStatus();
-  if (st.blockedUntil || st.remaining <= st.reserve || st.used >= st.autoLimit)
-    return { ...current, reason: 'budget' };
   try {
     // Same cache entry as searchImdb(), but trusted for the longer availability TTL.
     const r = await searchCached(
       `imdb:${imdb}`,
-      { action: 'search-torrents', type: 'imdb', query: imdb },
+      { action: 'search-torrents', type: 'imdb', query: imdb, kind: 'all' },
       false,
       ttl,
     );
@@ -538,13 +458,12 @@ export async function availabilityLive(imdb: string): Promise<Availability> {
 export async function fetchTorrentFile(
   t: StoredTorrent,
 ): Promise<Uint8Array<ArrayBuffer>> {
-  // Other sources (nyaa.si) store a public download link; only FileList needs the passkey.
-  const site = t.source === 'nyaa' ? 'nyaa.si' : 'FileList';
-  let link = t.downloadLink;
-  if (!link) {
-    const c = credentials();
-    link = `${c.baseUrl}/download.php?id=${t.id}&passkey=${encodeURIComponent(c.passkey)}`;
+  if (t.source === 'ext') {
+    throw new HttpError('EXT.to returns magnet links; use resolveMagnet() instead of a torrent file.', 400);
   }
+  const site = 'nyaa.si';
+  let link = t.downloadLink;
+  if (!link) throw new HttpError(`Missing ${site} download link`, 502);
   let res: Response;
   try {
     res = await fetch(link, {
@@ -565,12 +484,24 @@ export async function fetchTorrentFile(
   const buf = new Uint8Array(await res.arrayBuffer());
   // Bencoded torrents always start with "d" (a dictionary).
   if (buf[0] !== 0x64) {
-    throw new HttpError(
-      site === 'FileList'
-        ? 'FileList did not return a valid .torrent file – check your passkey'
-        : `${site} did not return a valid .torrent file`,
-      502,
-    );
+    throw new HttpError(`${site} did not return a valid .torrent file`, 502);
   }
   return buf;
+}
+
+/** Resolve the EXT Torznab download URL to the magnet redirect without opening a browser. */
+export async function resolveMagnet(t: StoredTorrent): Promise<string> {
+  if (t.source !== 'ext' || !t.downloadLink) throw new HttpError('Missing EXT.to magnet link', 502);
+  if (t.downloadLink.toLowerCase().startsWith('magnet:?')) return t.downloadLink;
+  let res: Response;
+  try {
+    res = await fetch(t.downloadLink, { redirect: 'manual', signal: AbortSignal.timeout(130_000) });
+  } catch (e) {
+    throw new HttpError(`Could not resolve EXT.to magnet link: ${errMsg(e)}`, 502);
+  }
+  const location = res.headers.get('location') ?? '';
+  if (!location.toLowerCase().startsWith('magnet:?')) {
+    throw new HttpError(`EXT.to magnet resolver returned HTTP ${res.status} without a magnet link`, 502);
+  }
+  return location;
 }
