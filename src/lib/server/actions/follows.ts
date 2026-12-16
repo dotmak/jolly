@@ -11,12 +11,13 @@ import * as tmdb from '$lib/server/services/tmdb';
 /**
  * Auto-download for followed series.
  *
- * Every check compares the episodes TMDB says have aired (from the follow's start point up to
- * the last aired episode) with what this app has already sent to qBittorrent for that series —
- * manual downloads and "Download all" included, in any quality, packs too — so each episode is
- * only ever downloaded once. Missing episodes are matched against FileList torrents we already
- * know about (the free "latest" poll + earlier searches). Only if that fails does it spend one
- * IMDb search per series, throttled, and only within the automatic-checks budget.
+ * Every check works out which episodes are out (from the follow's start point: aired according to
+ * TMDB, or already released on FileList in any quality) and subtracts what this app has already
+ * sent to qBittorrent for that series — manual downloads and "Download all" included, in any
+ * quality, packs too — and what is already on disk, so each episode is only downloaded once.
+ * Missing episodes are matched against FileList torrents we already know about (the free "latest"
+ * poll + earlier searches). Only if that fails does it spend one IMDb search per series, throttled
+ * (every 2 h for a fresh episode, else twice a day) and never into the reserve kept for manual searches.
  */
 
 const HOUR = 3600_000;
@@ -63,29 +64,70 @@ function setFields(tmdbId: number, fields: Partial<Row>) {
 // What has aired / what we already have
 // ---------------------------------------------------------------------------
 
+/** TMDB's last/next episode, ignoring specials (season 0), which are not part of the season numbering. */
+const regular = (e: TitleDetails['lastEpisode']) => (e && e.season > 0 ? e : null);
+
 /**
- * TMDB's newest episode that is out. TMDB only moves an episode from "next" to "last aired" some
- * time after its air date (and we cache details for hours), while simulcasts are on FileList the
- * same day. So the "next" episode counts as out once its air date has come; the 12 h lead covers
- * releases that land the evening before (air dates are often in the broadcaster's time zone).
+ * TMDB's newest aired regular episode. TMDB only moves an episode from "next" to "last aired" some
+ * time after its air date (and we cache details for hours), so "next" counts once its air date has
+ * passed. When TMDB's last episode is a special, it is worked out from "next" or the season list.
  */
-function latestOut(d: TitleDetails): TitleDetails['lastEpisode'] {
-	const next = d.nextEpisode;
+function airedThrough(d: TitleDetails): { season: number; episode: number; airDate: string | null } | null {
+	const next = regular(d.nextEpisode);
 	const airs = next?.airDate ? Date.parse(next.airDate) : NaN;
-	if (next && airs <= Date.now() + 12 * HOUR) return next;
-	return d.lastEpisode;
+	if (next && airs <= Date.now()) return next;
+	const last = regular(d.lastEpisode);
+	if (last) return last;
+	if (!d.lastEpisode) return null;
+	// The last thing to air was a special: everything before the next regular episode is out…
+	const count = (n: number) => d.seasons.find((x) => x.number === n)?.episodes ?? 0;
+	const airDate = d.lastEpisode.airDate;
+	if (next) {
+		if (next.episode > 1) return { season: next.season, episode: next.episode - 1, airDate };
+		return next.season > 1 && count(next.season - 1) ? { season: next.season - 1, episode: count(next.season - 1), airDate } : null;
+	}
+	// …or, with nothing scheduled, every season that has started.
+	const started = d.seasons.filter((x) => x.airDate && Date.parse(x.airDate) <= Date.now() && x.episodes > 0);
+	const s = started.at(-1);
+	return s ? { season: s.number, episode: s.episodes, airDate } : null;
 }
 
-/** Aired episodes from the follow's start point up to the newest one out. */
-function airedSince(r: Row, d: TitleDetails): Ep[] {
-	const last = latestOut(d);
-	if (!last) return [];
+/** Every episode from the follow's start point up to `last`, using TMDB's episode counts per season. */
+function episodesUpTo(r: Row, d: TitleDetails, last: Ep): Ep[] {
+	if (last.season < 1) return [];
 	const out: Ep[] = [];
 	for (let s = r.from_season; s <= last.season && out.length < 500; s++) {
 		const count = s === last.season ? last.episode : (d.seasons.find((x) => x.number === s)?.episodes ?? 0);
 		for (let e = s === r.from_season ? r.from_episode : 1; e <= count; e++) out.push({ season: s, episode: e });
 	}
 	return out;
+}
+
+/**
+ * Episodes that are out: aired according to TMDB, or already released on FileList (in any
+ * quality). A release is proof it aired even when TMDB's dates lag behind, which they do.
+ */
+function outSince(r: Row, d: TitleDetails): Ep[] {
+	const last = airedThrough(d);
+	const eps = last ? episodesUpTo(r, d, last) : [];
+	const have = new Set(eps.map((e) => key(e.season, e.episode)));
+	if (r.imdb) {
+		const from = { season: r.from_season, episode: r.from_episode };
+		const maxSeason = Math.max(0, ...d.seasons.map((s) => s.number), d.nextEpisode?.season ?? 0, d.lastEpisode?.season ?? 0);
+		for (const t of knownTorrents(r.imdb)) {
+			const rel = t.release;
+			// only episodes TMDB knows could exist – guards against mislabelled uploads
+			if (rel.season! > maxSeason) continue;
+			const count = d.seasons.find((x) => x.number === rel.season)?.episodes ?? 0;
+			for (let e = rel.episode!; e <= (rel.episodeEnd ?? rel.episode!); e++) {
+				const ep = { season: rel.season!, episode: e };
+				if (!atOrAfter(ep, from) || (count && e > count) || have.has(key(ep.season, e))) continue;
+				have.add(key(ep.season, e));
+				eps.push(ep);
+			}
+		}
+	}
+	return eps.sort((a, b) => a.season - b.season || a.episode - b.episode);
 }
 
 interface Covered {
@@ -122,14 +164,14 @@ const seriesRef = (r: Row, d: TitleDetails) => ({
 	seasonCount: d.seasons.filter((s) => s.number > 0).length
 });
 
-/** FileList torrents we already know for this series at the wanted quality, single/multi-episode only. */
-function knownTorrents(imdb: string, resolution: Resolution): StoredTorrent[] {
+/** FileList torrents we already know for this series (optionally one quality), single/multi-episode only. */
+function knownTorrents(imdb: string, resolution?: Resolution): StoredTorrent[] {
 	const list = db().prepare('SELECT data FROM fl_torrents WHERE imdb = ?').all(imdb) as { data: string }[];
 	return list
 		.map((x) => JSON.parse(x.data) as StoredTorrent)
 		.filter(
 			(t) =>
-				t.release.resolution === resolution &&
+				(!resolution || t.release.resolution === resolution) &&
 				t.release.season !== null &&
 				t.release.episode !== null &&
 				t.release.seasonEnd === null &&
@@ -177,18 +219,23 @@ async function grab(r: Row, missing: Ep[]): Promise<number> {
 /** Whether to spend a FileList search on this series now. */
 function searchDue(r: Row, d: TitleDetails, missing: Ep[]): boolean {
 	if (!r.imdb || !missing.length) return false;
-	const out = latestOut(d);
+	const out = airedThrough(d);
 	const lastAir = out?.airDate ? Date.parse(out.airDate) : 0;
 	// New episodes usually show up within hours: search every 2 h for a fresh episode, otherwise twice a day.
-	const interval = Date.now() - lastAir < 4 * 24 * HOUR ? 2 * HOUR : 12 * HOUR;
+	const fresh = Date.now() - lastAir < 4 * 24 * HOUR || (!!out && missing.some((m) => atOrAfter(m, { season: out.season, episode: out.episode + 1 })));
+	const interval = fresh ? 2 * HOUR : 12 * HOUR;
 	if (r.searched_at && Date.now() - r.searched_at < interval) return false;
+	// Few searches (at most one per series every 2 h), and the point of Following: they aren't
+	// counted against Discover's auto-check cap, only the reserve kept for manual searches.
 	const st = fl.rateStatus();
-	return !st.blockedUntil && st.remaining > st.reserve && st.used < st.autoLimit;
+	return !st.blockedUntil && st.remaining > st.reserve;
 }
 
 export async function checkFollow(tmdbId: number, opts: { allowSearch?: boolean } = {}): Promise<number> {
 	const r = row(tmdbId);
 	if (!r || r.paused) return 0;
+	const on = configured();
+	if (!on.qbit || !on.filelist || !on.tmdb) return 0;
 	let sent = 0;
 	try {
 		const d = await tmdb.details('tv', r.tmdb_id);
@@ -197,7 +244,7 @@ export async function checkFollow(tmdbId: number, opts: { allowSearch?: boolean 
 		const lib = await diskEpisodes(seriesRef(r, d));
 		const pending = () => {
 			const c = covered(r);
-			return airedSince(r, d).filter((ep) => !isCovered(c, ep) && !inLibrary(lib, ep));
+			return outSince(r, d).filter((ep) => !isCovered(c, ep) && !inLibrary(lib, ep));
 		};
 
 		sent += await grab(r, pending());
@@ -206,11 +253,16 @@ export async function checkFollow(tmdbId: number, opts: { allowSearch?: boolean 
 			setFields(r.tmdb_id, { searched_at: Date.now() });
 			// Searches without a season return the newest ~100 torrents for the title; ask per season when older.
 			const seasons = [...new Set(still.map((m) => m.season))];
-			const latest = latestOut(d)?.season;
+			const latest = airedThrough(d)?.season;
 			for (const s of seasons.slice(-2)) {
 				await fl.searchImdb(r.imdb!, { season: s === latest && seasons.length === 1 ? undefined : s, refresh: true });
 			}
 			sent += await grab(r, pending());
+			const left = pending();
+			if (left.length)
+				console.log(
+					`[follow] ${r.title}: searched FileList, no ${r.resolution} release yet for ${left.map((e) => `S${String(e.season).padStart(2, '0')}E${String(e.episode).padStart(2, '0')}`).join(', ')}`
+				);
 		}
 		setFields(r.tmdb_id, { checked_at: Date.now(), last_error: null });
 	} catch (e) {
@@ -269,7 +321,7 @@ export async function info(r: Row): Promise<FollowInfo> {
 		lastEpisode: d?.lastEpisode ?? null,
 		nextEpisode: d?.nextEpisode ?? null,
 		sent,
-		missing: d ? airedSince(r, d).filter((ep) => !isCovered(c, ep) && !inLibrary(lib, ep)) : []
+		missing: d ? outSince(r, d).filter((ep) => !isCovered(c, ep) && !inLibrary(lib, ep)) : []
 	};
 }
 
@@ -287,8 +339,9 @@ export async function add(req: FollowRequest): Promise<FollowInfo> {
 	const d = await tmdb.details('tv', req.tmdbId);
 	if (!d.imdb) throw new HttpError('This series has no IMDb id, which is needed to match FileList releases', 400);
 
-	const last = d.lastEpisode;
-	const next = d.nextEpisode;
+	// Specials (season 0) never set the start point – following from "S00E03" would mean the whole series.
+	const next = regular(d.nextEpisode);
+	const last = airedThrough(d);
 	let from: Ep;
 	if (req.from === 'season') from = { season: next?.season ?? last?.season ?? 1, episode: 1 };
 	else if (next) from = { season: next.season, episode: next.episode };
@@ -300,8 +353,10 @@ export async function add(req: FollowRequest): Promise<FollowInfo> {
 		.prepare(
 			`INSERT INTO follows (tmdb_id, imdb, title, year, poster, resolution, from_season, from_episode, location, paused, created_at)
 			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
-			 ON CONFLICT(tmdb_id) DO UPDATE SET resolution = excluded.resolution, from_season = excluded.from_season,
-			   from_episode = excluded.from_episode, location = excluded.location, paused = 0, last_error = NULL`
+			 ON CONFLICT(tmdb_id) DO UPDATE SET imdb = excluded.imdb, title = excluded.title, year = excluded.year,
+			   poster = excluded.poster, resolution = excluded.resolution, from_season = excluded.from_season,
+			   from_episode = excluded.from_episode, location = excluded.location, paused = 0, last_error = NULL,
+			   searched_at = NULL`
 		)
 		.run(
 			d.id,
@@ -325,7 +380,8 @@ export async function update(tmdbId: number, patch: { resolution?: Resolution; p
 	if (!r) throw new HttpError('Not following this series', 404);
 	if (patch.resolution !== undefined) {
 		if (!RESOLUTIONS.includes(patch.resolution)) throw new HttpError('Invalid quality', 400);
-		setFields(tmdbId, { resolution: patch.resolution });
+		// A new quality means new releases to look for: allow a search on the next check.
+		if (patch.resolution !== r.resolution) setFields(tmdbId, { resolution: patch.resolution, searched_at: null });
 	}
 	if (patch.paused !== undefined) setFields(tmdbId, { paused: patch.paused ? 1 : 0 });
 	return (await get(tmdbId))!;
