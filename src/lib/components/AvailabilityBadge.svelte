@@ -9,7 +9,7 @@
 
 {#if checking}
 	<span class="{base} bg-bg/75 font-bold text-fg-2" title="Checking EXT.to…"
-		><span class="size-1.5 animate-pulse rounded-full bg-accent"></span>FL</span
+		><span class="size-1.5 animate-pulse rounded-full bg-accent"></span>EXT</span
 	>
 {:else if avail?.state === 'yes'}
 	<span

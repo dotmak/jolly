@@ -97,6 +97,11 @@ function migrate(d: DatabaseSync): void {
 		d.exec("DELETE FROM ext_search; DELETE FROM ext_torrents; DELETE FROM catalog; DELETE FROM kv WHERE key LIKE 'fl:%'");
 		d.prepare('INSERT INTO kv (key, value, expires_at) VALUES (?, ?, NULL)').run('migration:ext-clean-v2', 'true');
 	}
+	const completeSearch = d.prepare('SELECT 1 FROM kv WHERE key = ?').get('migration:ext-full-results-v1');
+	if (!completeSearch) {
+		d.exec('DELETE FROM ext_search');
+		d.prepare('INSERT INTO kv (key, value, expires_at) VALUES (?, ?, NULL)').run('migration:ext-full-results-v1', 'true');
+	}
 	d.exec('DROP TABLE IF EXISTS fl_calls; DROP TABLE IF EXISTS fl_search; DROP TABLE IF EXISTS fl_torrents');
 }
 

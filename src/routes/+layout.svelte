@@ -68,6 +68,7 @@
 	import { onMount, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { api } from '$lib/api';
+	import { bytes } from '$lib/format';
 	import { ArrowDownToLine, Compass, LogOut, Play, Search, Settings, TriangleAlert, Zap } from '@lucide/svelte';
 	import SaveDialog from '$lib/components/SaveDialog.svelte';
 	import TitleModal from '$lib/components/TitleModal.svelte';
@@ -208,11 +209,16 @@
 				{#if app.qbit}
 					<span
 						class="inline-flex h-7.5 items-center gap-1.5 rounded-full border border-line bg-elev px-3 text-[12.5px] text-fg-2"
-						title={app.qbit.ok ? `qBittorrent ${app.qbit.version} connected` : `qBittorrent: ${app.qbit.error}`}
+						title={app.qbit.ok
+							? `qBittorrent ${app.qbit.version} connected${app.qbit.freeSpaceOnDisk !== undefined ? ` · ${bytes(app.qbit.freeSpaceOnDisk)} free` : ''}`
+							: `qBittorrent: ${app.qbit.error}`}
 					>
 						<span
 							class={['size-1.75 rounded-full transition-colors', app.qbit.ok ? 'bg-green shadow-[0_0_8px_var(--color-green)]' : 'bg-red']}
 						></span><span>QB</span>
+						{#if app.qbit.ok && app.qbit.freeSpaceOnDisk !== undefined}
+							<span class="text-fg">· {bytes(app.qbit.freeSpaceOnDisk)} free</span>
+						{/if}
 					</span>
 				{/if}
 				{#if app.status && !app.status.authDisabled}

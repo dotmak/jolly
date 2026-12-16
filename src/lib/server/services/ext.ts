@@ -12,6 +12,7 @@ import { HttpError, errMsg, normImdb, sleep } from '$lib/server/core/http';
 
 const HOUR = 3600_000;
 const MIN_GAP_MS = 400; // space upstream requests to avoid bursts
+const TORZNAB_PAGE_SIZE = 100;
 const UA = 'Jolly/1.0';
 
 // ---------------------------------------------------------------------------
@@ -103,41 +104,52 @@ async function apiCall(
   params: Record<string, string | number | undefined>,
 ): Promise<unknown> {
   const c = credentials();
-  return enqueue(async () => {
-    const url = new URL('/api', c.proxyUrl);
-    url.searchParams.set('apikey', c.apiKey);
-    const type = String(params.type ?? 'name');
-    const query = String(params.query ?? '');
-    const categories = String(params.category ?? '');
-    if (type === 'imdb') {
-      if (params.kind === 'movie' || params.kind === 'tv') {
-        url.searchParams.set('t', params.kind === 'movie' ? 'movie' : 'tvsearch');
-        url.searchParams.set('imdbid', query);
+  const type = String(params.type ?? 'name');
+  const query = String(params.query ?? '');
+  const categories = String(params.category ?? '');
+  const torrents: unknown[] = [];
+  for (let offset = 0; ; offset += TORZNAB_PAGE_SIZE) {
+    const page = await enqueue(async () => {
+      const url = new URL('/api', c.proxyUrl);
+      url.searchParams.set('apikey', c.apiKey);
+      url.searchParams.set('limit', String(TORZNAB_PAGE_SIZE));
+      url.searchParams.set('offset', String(offset));
+      if (type === 'imdb') {
+        if (params.kind === 'movie' || params.kind === 'tv') {
+          url.searchParams.set('t', params.kind === 'movie' ? 'movie' : 'tvsearch');
+          url.searchParams.set('imdbid', query);
+        } else {
+          url.searchParams.set('t', 'search');
+          url.searchParams.set('q', query);
+        }
+        if (params.season) url.searchParams.set('season', String(params.season));
       } else {
         url.searchParams.set('t', 'search');
-        url.searchParams.set('q', query);
+        if (query) url.searchParams.set('q', query);
+        if (params.kind !== 'all' && categories) url.searchParams.set('ext_cat', params.kind === 'movie' ? '1' : '2');
       }
-      if (params.season) url.searchParams.set('season', String(params.season));
-    } else {
-      url.searchParams.set('t', 'search');
-      if (query) url.searchParams.set('q', query);
-      if (params.kind !== 'all' && categories) url.searchParams.set('ext_cat', params.kind === 'movie' ? '1' : '2');
-    }
 
-    let res: Response;
-    try {
-      res = await fetch(url, {
-        headers: { Accept: 'application/rss+xml, application/xml, text/xml' },
-        signal: AbortSignal.timeout(130_000),
-      });
-    } catch (e) {
-      throw new HttpError(`Could not reach the EXT.to proxy at ${c.proxyUrl}: ${errMsg(e)}`, 502);
-    }
-    const text = await res.text();
-    if (!res.ok) throw new HttpError(`EXT.to proxy returned HTTP ${res.status}`, 502);
-    if (!text.includes('<rss') && !text.includes('<channel')) throw new HttpError('EXT.to proxy returned an invalid Torznab response', 502);
-    return parseTorznab(text, type === 'imdb' ? query : undefined);
-  });
+      let res: Response;
+      try {
+        res = await fetch(url, {
+          headers: { Accept: 'application/rss+xml, application/xml, text/xml' },
+          signal: AbortSignal.timeout(130_000),
+        });
+      } catch (e) {
+        throw new HttpError(`Could not reach the EXT.to proxy at ${c.proxyUrl}: ${errMsg(e)}`, 502);
+      }
+      const text = await res.text();
+      if (!res.ok) throw new HttpError(`EXT.to proxy returned HTTP ${res.status}`, 502);
+      if (!text.includes('<rss') && !text.includes('<channel')) throw new HttpError('EXT.to proxy returned an invalid Torznab response', 502);
+      return {
+        torrents: parseTorznab(text, type === 'imdb' ? query : undefined),
+        count: [...text.matchAll(/<item(?:\s[^>]*)?>/gi)].length,
+      };
+    });
+    torrents.push(...page.torrents);
+    if (page.count < TORZNAB_PAGE_SIZE) break;
+  }
+  return torrents;
 }
 
 // ---------------------------------------------------------------------------

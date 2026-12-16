@@ -86,6 +86,16 @@ export async function version(): Promise<string> {
 	return (await res.text()).trim();
 }
 
+export async function freeSpaceOnDisk(): Promise<number> {
+	const res = await ensureOk(await api('/api/v2/sync/maindata'), 'disk space check');
+	const data = (await res.json()) as { server_state?: { free_space_on_disk?: unknown } };
+	const freeSpace = data.server_state?.free_space_on_disk;
+	if (typeof freeSpace !== 'number' || !Number.isFinite(freeSpace) || freeSpace < 0) {
+		throw new HttpError('qBittorrent did not report available disk space', 502);
+	}
+	return freeSpace;
+}
+
 export async function ensureCategory(name: string, savePath: string): Promise<void> {
 	if (!name || ensuredCategories.has(name)) return;
 	// 409 means it already exists – that's fine.

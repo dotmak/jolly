@@ -4,6 +4,7 @@ import type { AppStatus } from '$lib/types';
 interface QbitStatus {
 	ok: boolean;
 	version?: string;
+	freeSpaceOnDisk?: number;
 	error?: string;
 }
 

@@ -19,6 +19,7 @@ TMDB (popular per platform) ─► IMDb id ─► EXT.to search ─► pick fold
   - It finds the show's or movie's existing folder (`TV Series\The Last of Us (2023)`), so new episodes land next to the old ones.
   - Otherwise it suggests a new `Title (Year) [tmdbid-123]` folder, which Jellyfin matches exactly.
 - **One-click send to qBittorrent**: the server resolves the EXT.to magnet link and sends it straight to qBittorrent; search links stay server-side. Torrents get a category and tag, and live progress is shown in the app.
+- **qBittorrent status**: the header shows the connection and the free space reported by qBittorrent.
 - **Airing seasons**: for a season that is still airing, episodes are grouped by quality (2160p / 1080p / 720p …) with one **Download all** button per quality. It picks the best release of each episode and skips episodes already sent.
 - **Following (auto-download)**: follow a series in one quality and every new episode is sent to qBittorrent automatically, once. "Once" also counts episodes you downloaded by hand, in any quality, and season packs. You can also follow straight from **Download all**. Manage the queue on the *Following* page: change quality, pause, remove, check now.
 - **nyaa.si (optional, for anime)**: turn it on in **Settings**. Titles then get an *On nyaa.si* section, searched automatically for Japanese animation and by button otherwise, using the romaji title. Downloads go to qBittorrent the same way. Anime release names (`[Group] Title - 05 (1080p)`) are parsed for episode, quality and group. Auto-download (Following) uses EXT.to only.
@@ -30,6 +31,7 @@ TMDB (popular per platform) ─► IMDb id ─► EXT.to search ─► pick fold
 ### EXT.to availability searches
 
 - Search results are cached for 12 hours by default. Refreshes within 2 minutes reuse the last result.
+- Every search fetches all EXT.to result pages (100 results per proxy request).
 - Opening a title searches EXT.to by IMDb ID when available. **Auto-check EXT.to** searches titles shown in Discover, while **Only on EXT.to** checks titles so it can filter out unavailable results.
 - Following searches EXT.to by IMDb ID when a new aired episode is missing. Checks are throttled to every 2 hours for new episodes and every 12 hours for older ones.
 
