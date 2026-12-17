@@ -27,6 +27,10 @@
 	let extLoading = $state(false);
 	let extError = $state<string | null>(null);
 	let seasonLoading = $state<number | null>(null);
+	let activeSeason = $state<number | null>(null);
+	let selectedEpisodes = $state<number[]>([]);
+	let searchGeneration = 0;
+	let nameSearchGeneration = 0;
 	let dialog = $state<HTMLElement>();
 
 	$effect(() => {
@@ -58,6 +62,12 @@
 		detailsError = null;
 		result = null;
 		extError = null;
+		activeSeason = null;
+		selectedEpisodes = [];
+		seasonLoading = null;
+		searchGeneration++;
+		nameSearchGeneration++;
+		nameLoading = false;
 		tab = 'ext';
 		tabPicked = false;
 		nyaaCount = null;
@@ -82,37 +92,51 @@
 	async function loadTorrents(opts: { refresh?: boolean; signal?: AbortSignal } = {}) {
 		const d = details;
 		if (!d) return;
+		const generation = ++searchGeneration;
+		nameSearchGeneration++;
+		nameLoading = false;
 		extLoading = true;
 		extError = null;
 		try {
-			const r = await api<SearchResponse>(searchUrl(d, opts.refresh ? { refresh: '1' } : {}), {
-				signal: opts.signal
-			});
-			if (details !== d) return;
+			const extra: Record<string, string> = {};
+			if (opts.refresh) extra.refresh = '1';
+			if (activeSeason !== null) {
+				extra.season = String(activeSeason);
+				if (selectedEpisodes.length) extra.episodes = selectedEpisodes.join(',');
+			}
+			const r = await api<SearchResponse>(searchUrl(d, extra), { signal: opts.signal });
+			if (details !== d || generation !== searchGeneration) return;
 			result = r;
 			if (d.imdb && r.availability) availability.set(d.imdb, r.availability);
 			if (r.warning) toast(r.warning, 'info', 7000);
 		} catch (e) {
-			if (!isAbort(e)) extError = e instanceof Error ? e.message : String(e);
+			if (generation === searchGeneration && !isAbort(e)) extError = e instanceof Error ? e.message : String(e);
 		} finally {
-			if (details === d) extLoading = false;
+			if (details === d && generation === searchGeneration) extLoading = false;
 		}
 	}
 
-	async function deepSeason(n: number) {
-		const d = details;
-		if (!d?.imdb || !result) return;
+	async function deepSeason(n: number | null) {
+		activeSeason = n;
+		selectedEpisodes = [];
+		result = null;
 		seasonLoading = n;
 		try {
-			const r = await api<SearchResponse>(searchUrl(d, { season: String(n) }));
-			if (details !== d || !result) return;
-			const otherSeasons = result.torrents.filter((t) => t.release.season !== n);
-			result.torrents = [...otherSeasons, ...r.torrents];
-			toast(r.torrents.length ? `Found ${r.torrents.length} torrent(s) for season ${n}` : `No torrents found for season ${n}`, 'info');
-		} catch (e) {
-			toast(e instanceof Error ? e.message : String(e), 'error');
+			await loadTorrents();
 		} finally {
-			seasonLoading = null;
+			if (activeSeason === n) seasonLoading = null;
+		}
+	}
+
+	async function searchEpisodes(n: number, episodes: number[]) {
+		activeSeason = n;
+		selectedEpisodes = episodes;
+		result = null;
+		seasonLoading = n;
+		try {
+			await loadTorrents();
+		} finally {
+			if (activeSeason === n) seasonLoading = null;
 		}
 	}
 
@@ -186,19 +210,24 @@
 		const d = details;
 		const name = nameQuery.trim();
 		if (!d || !result || !name) return;
+		const generation = ++nameSearchGeneration;
 		nameLoading = true;
 		try {
 			const q = new URLSearchParams({ q: name.slice(0, 200), kind: d.type });
 			if (d.type === 'tv') q.set('tmdbId', String(d.id));
+			if (activeSeason !== null) {
+				q.set('season', String(activeSeason));
+				if (selectedEpisodes.length) q.set('episodes', selectedEpisodes.join(','));
+			}
 			const r = await api<SearchResponse>(`/api/ext/search?${q}`);
-			if (details !== d || !result) return;
+			if (details !== d || !result || generation !== nameSearchGeneration) return;
 			result.torrents = r.torrents;
 			nameSearched = true;
 			if (!r.torrents.length) toast(`Nothing on EXT.to named “${name}” – try another spelling`, 'info');
 		} catch (e) {
-			toast(e instanceof Error ? e.message : String(e), 'error');
+			if (generation === nameSearchGeneration) toast(e instanceof Error ? e.message : String(e), 'error');
 		} finally {
-			nameLoading = false;
+			if (generation === nameSearchGeneration) nameLoading = false;
 		}
 	}
 
@@ -351,7 +380,15 @@
 									On EXT.to {#if result}<span class={count}>{result.torrents.length}</span>{/if}
 								</h3>{/if}
 							<span class="text-[12.5px] text-muted">
-								{d.type === 'movie' ? 'Top 50 by size · preferred quality first' : 'Up to 10 largest per aired episode · preferred quality first · packs excluded'}
+								{#if d.type === 'movie'}
+									Top 50 by size · preferred quality first
+								{:else if activeSeason === null}
+									Top 50 across all seasons · preferred quality first · packs excluded
+								{:else if selectedEpisodes.length}
+									Top 50 per selected episode · preferred quality first · packs excluded
+								{:else}
+									Top 3 per aired episode in season {activeSeason} · preferred quality first · packs excluded
+								{/if}
 							</span>
 							{#if result}
 								<span class="text-[12.5px] text-muted">
@@ -390,7 +427,9 @@
 								seasons={d.seasons}
 								airing={d.type === 'tv' ? airingSeasons(d) : []}
 								{owned}
-								onseason={d.imdb ? deepSeason : undefined}
+								onseason={deepSeason}
+								onepisodes={searchEpisodes}
+								{selectedEpisodes}
 								{seasonLoading}
 							/>
 							{#if d.imdb && (!result.torrents.length || nameSearched)}
@@ -409,7 +448,7 @@
 											Search
 										</button>
 									</div>
-									<span class="text-[12.5px] text-muted">Uses 1 API call; results may include other titles.</span>
+									<span class="text-[12.5px] text-muted">Results may include other titles.</span>
 								</form>
 							{/if}
 						{/if}

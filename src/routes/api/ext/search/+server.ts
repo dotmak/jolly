@@ -3,21 +3,19 @@ import * as ext from '$lib/server/services/ext';
 import * as tmdb from '$lib/server/services/tmdb';
 import { HttpError, intParam, normImdb, route } from '$lib/server/core/http';
 
-function airedEpisodeSelections(details: TitleDetails, requestedSeason?: number) {
+function airedEpisodesForSeason(details: TitleDetails, requestedSeason: number): number[] {
+	const season = details.seasons.find((item) => item.number === requestedSeason);
+	if (!season) return [];
+
 	const today = new Date().toISOString().slice(0, 10);
-	return details.seasons.flatMap((season) => {
-		if (requestedSeason && season.number !== requestedSeason) return [];
-		if (season.airDate && season.airDate > today) return [];
+	if (season.airDate && season.airDate > today) return [];
 
-		let count = season.episodes;
-		if (details.lastEpisode?.season === season.number)
-			count = Math.min(count, details.lastEpisode.episode);
-		else if (details.nextEpisode?.season === season.number)
-			count = Math.min(count, details.nextEpisode.episode - 1);
-		count = Math.max(0, count);
-
-		return count ? [{ season: season.number, episodes: Array.from({ length: count }, (_, i) => i + 1) }] : [];
-	});
+	let count = season.episodes;
+	if (details.lastEpisode?.season === requestedSeason)
+		count = Math.min(count, details.lastEpisode.episode);
+	else if (details.nextEpisode?.season === requestedSeason)
+		count = Math.min(count, details.nextEpisode.episode - 1);
+	return Array.from({ length: Math.max(0, count) }, (_, index) => index + 1);
 }
 
 function combine(results: SearchResult[]): SearchResult {
@@ -32,30 +30,46 @@ function combine(results: SearchResult[]): SearchResult {
 	};
 }
 
+function requestedEpisodes(value: string | null): number[] {
+	if (!value) return [];
+	const episodes = value.split(',').map((part) => Number(part));
+	if (episodes.some((episode) => !Number.isInteger(episode) || episode < 1 || episode > 999))
+		throw new HttpError('episodes must be a comma-separated list of positive episode numbers', 400);
+	return [...new Set(episodes)];
+}
+
 export const GET = route(async ({ url }): Promise<SearchResponse> => {
 	const p = url.searchParams;
 	const imdb = normImdb(p.get('imdb'));
 	const q = p.get('q')?.trim().slice(0, 200);
 	const season = intParam(p.get('season'));
+	const episodes = requestedEpisodes(p.get('episodes'));
 	const tmdbId = intParam(p.get('tmdbId'));
 	const refresh = p.get('refresh') === '1';
 	const kind = (['movie', 'tv'].includes(p.get('kind') ?? '') ? p.get('kind') : 'all') as MediaType | 'all';
+	if (!imdb && !q) throw new HttpError('imdb or q is required', 400);
+	if (episodes.length && (!season || kind !== 'tv'))
+		throw new HttpError('episodes can only be searched for a selected TV season', 400);
 
 	let result: SearchResult;
-	if (kind === 'tv' && tmdbId && (imdb || q)) {
-		const details = await tmdb.details('tv', tmdbId);
-		const selections = airedEpisodeSelections(details, season);
-		const results = await Promise.all(selections.map(({ season: seasonNumber, episodes }) => {
-			const episodeSelection = { season: seasonNumber, episodes, perEpisode: 10 };
-			return imdb
-				? ext.searchImdb(imdb, { season: seasonNumber, refresh, kind, sortBySize: true, episodeSelection })
-				: ext.searchName(q ?? '', kind, { season: seasonNumber, refresh, sortBySize: true, episodeSelection });
-		}));
+	if (kind === 'tv' && season && episodes.length) {
+		const results = await Promise.all(episodes.map((episode) =>
+			imdb
+				? ext.searchImdb(imdb, { season, episode, refresh, kind, sortBySize: true, maxResults: 50, excludePacks: true })
+				: ext.searchName(q ?? '', kind, { season, episode, refresh, sortBySize: true, maxResults: 50, excludePacks: true })
+		));
 		result = combine(results);
+	} else if (kind === 'tv' && season && tmdbId && (imdb || q)) {
+		const details = await tmdb.details('tv', tmdbId);
+		const airedEpisodes = airedEpisodesForSeason(details, season);
+		const episodeSelection = { season, episodes: airedEpisodes, perEpisode: 3 };
+		result = imdb
+			? await ext.searchImdb(imdb, { season, refresh, kind, sortBySize: true, excludePacks: true, episodeSelection })
+			: await ext.searchName(q ?? '', kind, { season, refresh, sortBySize: true, excludePacks: true, episodeSelection });
 	} else if (imdb) {
-		result = await ext.searchImdb(imdb, { season, refresh, kind, sortBySize: true, maxResults: 50 });
+		result = await ext.searchImdb(imdb, { season, refresh, kind, sortBySize: true, maxResults: 50, excludePacks: kind === 'tv' });
 	} else if (q) {
-		result = await ext.searchName(q, kind, { refresh, sortBySize: true, maxResults: 50 });
+		result = await ext.searchName(q, kind, { season, refresh, sortBySize: true, maxResults: 50, excludePacks: kind === 'tv' });
 	} else throw new HttpError('imdb or q is required', 400);
 
 	return {

@@ -42,6 +42,8 @@
 		seasons = [],
 		compact = false,
 		onseason,
+		onepisodes,
+		selectedEpisodes = [],
 		seasonLoading = null,
 		airing = [],
 		owned = null
@@ -51,7 +53,9 @@
 		tmdbId?: number | null;
 		seasons?: Season[];
 		compact?: boolean;
-		onseason?: (n: number) => void;
+		onseason?: (n: number | null) => void;
+		onepisodes?: (season: number, episodes: number[]) => void;
+		selectedEpisodes?: number[];
 		seasonLoading?: number | null;
 		/** seasons still airing (episodes released one by one) */
 		airing?: number[];
@@ -96,6 +100,18 @@
 	const seasonList = $derived(
 		[...new Set([...seasons.map((s) => s.number), ...seasonCounts.keys()])].sort((a, b) => a - b)
 	);
+
+	function chooseSeason(value: number | null) {
+		season = value ?? 'all';
+		onseason?.(value);
+	}
+
+	function toggleEpisode(seasonNumber: number, episode: number, checked: boolean) {
+		const next = checked
+			? [...new Set([...selectedEpisodes, episode])].sort((a, b) => a - b)
+			: selectedEpisodes.filter((item) => item !== episode);
+		onepisodes?.(seasonNumber, next);
+	}
 
 	const filtered = $derived(
 		torrents.filter(
@@ -442,18 +458,39 @@
 		</div>
 		{#if isTv && seasonList.length}
 			<div class="flex flex-wrap items-center gap-1.5">
-				<button class="chip sm" class:active={season === 'all'} onclick={() => (season = 'all')}>All seasons</button>
+				<button class="chip sm" class:active={season === 'all'} disabled={seasonLoading !== null} onclick={() => chooseSeason(null)}>All seasons</button>
 				{#each seasonList as s (s)}
 					<button
 						class="chip sm"
 						class:active={season === s}
 						class:opacity-50={!seasonCounts.get(s)}
-						onclick={() => (season = s)}
+						disabled={seasonLoading !== null}
+						onclick={() => chooseSeason(s)}
 					>
 						S{s}{#if seasonCounts.get(s)}<span class={count}>{seasonCounts.get(s)}</span>{/if}
 					</button>
 				{/each}
 			</div>
+			{#if season !== 'all'}
+				{@const selectedSeason = seasons.find((item) => item.number === season)}
+				{#if selectedSeason?.episodes}
+					<div class="flex flex-wrap items-center gap-1.5">
+						<span class="mr-1 text-[12px] text-muted">Episodes · select for 50 results each</span>
+						{#each Array.from({ length: selectedSeason.episodes }, (_, index) => index + 1) as episode (episode)}
+							<label class="chip sm cursor-pointer" class:active={selectedEpisodes.includes(episode)}>
+								<input
+									type="checkbox"
+									class="sr-only"
+									checked={selectedEpisodes.includes(episode)}
+									disabled={seasonLoading !== null}
+									onchange={(event) => toggleEpisode(selectedSeason.number, episode, event.currentTarget.checked)}
+								/>
+								E{String(episode).padStart(2, '0')}
+							</label>
+						{/each}
+					</div>
+				{/if}
+			{/if}
 		{/if}
 	</div>
 {/if}
