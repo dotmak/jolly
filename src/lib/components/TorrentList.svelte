@@ -547,7 +547,7 @@
 			{#if seasonLoading === season}<span class="spinner"></span>{/if}
 			Search EXT.to for season {season} specifically
 		</button>
-		<span class="muted">(uses 1 API call)</span>
+		<span class="muted">(searches all available result pages)</span>
 	</p>
 {/if}
 

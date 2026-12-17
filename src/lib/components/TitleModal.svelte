@@ -360,7 +360,7 @@
 									class="group btn sm"
 									onclick={() => loadTorrents({ refresh: true })}
 									disabled={extLoading}
-									title="Search EXT.to again (uses 1 API call)"
+									title="Search all EXT.to result pages again"
 								>
 									<RefreshCw size={14} class={extLoading ? 'animate-spin' : 'transition-transform duration-500 group-hover:rotate-180'} /> Refresh
 								</button>

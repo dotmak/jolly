@@ -11,8 +11,8 @@ export const GET = route(async ({ url }): Promise<SearchResponse> => {
 	const kind = (['movie', 'tv'].includes(p.get('kind') ?? '') ? p.get('kind') : 'all') as MediaType | 'all';
 
 	let result: SearchResult;
-	if (imdb) result = await ext.searchImdb(imdb, { season, refresh, kind });
-	else if (q) result = await ext.searchName(q, kind, refresh);
+	if (imdb) result = await ext.searchImdb(imdb, { season, refresh, kind, allPages: true });
+	else if (q) result = await ext.searchName(q, kind, { refresh, allPages: true });
 	else throw new HttpError('imdb or q is required', 400);
 
 	return {

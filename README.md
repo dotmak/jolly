@@ -31,7 +31,7 @@ TMDB (popular per platform) ─► IMDb id ─► EXT.to search ─► pick fold
 ### EXT.to availability searches
 
 - Search results are cached for 12 hours by default. Refreshes within 2 minutes reuse the last result.
-- Every search fetches all EXT.to result pages (100 results per proxy request).
+- Opening a title and manual searches fetch EXT.to's available result pages (up to 100 pages supported by the proxy, 100 results per proxy request). Background availability and auto-follow checks stay throttled.
 - Opening a title searches EXT.to by IMDb ID when available. **Auto-check EXT.to** searches titles shown in Discover, while **Only on EXT.to** checks titles so it can filter out unavailable results.
 - Following searches EXT.to by IMDb ID when a new aired episode is missing. Checks are throttled to every 2 hours for new episodes and every 12 hours for older ones.
 

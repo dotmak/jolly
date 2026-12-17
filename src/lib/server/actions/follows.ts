@@ -202,7 +202,7 @@ export async function checkFollow(tmdbId: number, opts: { allowSearch?: boolean 
 		const still = pending();
 		if (opts.allowSearch !== false && searchDue(r, d, still)) {
 			setFields(r.tmdb_id, { searched_at: Date.now() });
-			// Searches without a season return the newest ~100 torrents for the title; ask per season when older.
+			// Auto-follow checks stay on the first result page; ask per season when older episodes are missing.
 			const seasons = [...new Set(still.map((m) => m.season))];
 			const latest = latestOut(d)?.season;
 			for (const s of seasons.slice(-2)) {

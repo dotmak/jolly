@@ -13,6 +13,7 @@ import { HttpError, errMsg, normImdb, sleep } from '$lib/server/core/http';
 const HOUR = 3600_000;
 const MIN_GAP_MS = 400; // space upstream requests to avoid bursts
 const TORZNAB_PAGE_SIZE = 100;
+const EXT_TO_MAX_PAGES = 100;
 const UA = 'Jolly/1.0';
 
 // ---------------------------------------------------------------------------
@@ -102,18 +103,22 @@ function parseTorznab(xml: string, imdb?: string): unknown[] {
 
 async function apiCall(
   params: Record<string, string | number | undefined>,
+  allPages = false,
 ): Promise<unknown> {
   const c = credentials();
   const type = String(params.type ?? 'name');
   const query = String(params.query ?? '');
   const categories = String(params.category ?? '');
   const torrents: unknown[] = [];
-  for (let offset = 0; ; offset += TORZNAB_PAGE_SIZE) {
+  const seenIds = new Set<number>();
+  const pageCount = allPages ? EXT_TO_MAX_PAGES : 1;
+  for (let pageNumber = 1; pageNumber <= pageCount; pageNumber++) {
     const page = await enqueue(async () => {
       const url = new URL('/api', c.proxyUrl);
       url.searchParams.set('apikey', c.apiKey);
       url.searchParams.set('limit', String(TORZNAB_PAGE_SIZE));
-      url.searchParams.set('offset', String(offset));
+      url.searchParams.set('offset', '0');
+      url.searchParams.set('page', String(pageNumber));
       if (type === 'imdb') {
         if (params.kind === 'movie' || params.kind === 'tv') {
           url.searchParams.set('t', params.kind === 'movie' ? 'movie' : 'tvsearch');
@@ -146,8 +151,15 @@ async function apiCall(
         count: [...text.matchAll(/<item(?:\s[^>]*)?>/gi)].length,
       };
     });
-    torrents.push(...page.torrents);
-    if (page.count < TORZNAB_PAGE_SIZE) break;
+    if (page.count === 0) break;
+    for (const torrent of page.torrents) {
+      if (torrent && typeof torrent === 'object' && 'id' in torrent && typeof torrent.id === 'number') {
+        if (seenIds.has(torrent.id)) continue;
+        seenIds.add(torrent.id);
+      }
+      torrents.push(torrent);
+    }
+    if (!allPages) break;
   }
   return torrents;
 }
@@ -299,12 +311,13 @@ const inflight = new Map<string, Promise<SearchResult>>();
 async function searchCached(
   key: string,
   params: Record<string, string | number | undefined>,
-  refresh = false,
-  ttl = cfg().ext.cacheHours * HOUR,
+  opts: { refresh?: boolean; ttl?: number; allPages?: boolean } = {},
 ): Promise<SearchResult> {
+  const { refresh = false, ttl = cfg().ext.cacheHours * HOUR, allPages = false } = opts;
+  const cacheKey = allPages ? `all:${key}` : key;
   const row = db()
     .prepare('SELECT results, fetched_at FROM ext_search WHERE key = ?')
-    .get(key) as { results: string; fetched_at: number } | undefined;
+    .get(cacheKey) as { results: string; fetched_at: number } | undefined;
   const age = row ? Date.now() - Number(row.fetched_at) : Infinity;
   // Avoid repeated upstream calls when a title is refreshed immediately.
   if (row && (age < 2 * 60_000 || (!refresh && age < ttl))) {
@@ -317,12 +330,12 @@ async function searchCached(
     };
   }
 
-  const pending = inflight.get(key);
+  const pending = inflight.get(cacheKey);
   if (pending) return pending;
 
   const p = (async (): Promise<SearchResult> => {
     try {
-      const torrents = toList(await apiCall(params));
+      const torrents = toList(await apiCall(params, allPages));
       const fetchedAt = Date.now();
       saveTorrents(torrents);
       db()
@@ -330,7 +343,7 @@ async function searchCached(
           `INSERT INTO ext_search (key, results, fetched_at) VALUES (?, ?, ?)
 					 ON CONFLICT(key) DO UPDATE SET results = excluded.results, fetched_at = excluded.fetched_at`,
         )
-        .run(key, JSON.stringify(torrents), fetchedAt);
+        .run(cacheKey, JSON.stringify(torrents), fetchedAt);
       return { torrents, fetchedAt, cached: false };
     } catch (e) {
       // Serve stale results rather than nothing when the upstream source is unavailable.
@@ -345,14 +358,14 @@ async function searchCached(
       }
       throw e;
     }
-  })().finally(() => inflight.delete(key));
-  inflight.set(key, p);
+  })().finally(() => inflight.delete(cacheKey));
+  inflight.set(cacheKey, p);
   return p;
 }
 
 export function searchImdb(
   imdb: string,
-  opts: { season?: number; refresh?: boolean; kind?: MediaType | 'all' } = {},
+  opts: { season?: number; refresh?: boolean; kind?: MediaType | 'all'; allPages?: boolean } = {},
 ) {
   return searchCached(
     `imdb:${imdb}${opts.season ? `:s${opts.season}` : ''}`,
@@ -363,7 +376,7 @@ export function searchImdb(
       season: opts.season,
       kind: opts.kind,
     },
-    opts.refresh,
+    { refresh: opts.refresh, allPages: opts.allPages },
   );
 }
 
@@ -377,7 +390,7 @@ function categoriesFor(kind: MediaType | 'all'): number[] {
 export function searchName(
   query: string,
   kind: MediaType | 'all' = 'all',
-  refresh = false,
+  opts: { refresh?: boolean; allPages?: boolean } = {},
 ) {
   return searchCached(
     `name:${kind}:${query.toLowerCase()}`,
@@ -388,7 +401,7 @@ export function searchName(
       kind,
       category: categoriesFor(kind).join(',') || undefined,
     },
-    refresh,
+    opts,
   );
 }
 
@@ -454,8 +467,7 @@ export async function availabilityLive(imdb: string): Promise<Availability> {
     const r = await searchCached(
       `imdb:${imdb}`,
       { action: 'search-torrents', type: 'imdb', query: imdb, kind: 'all' },
-      false,
-      ttl,
+      { ttl },
     );
     return summarize(r.torrents, r.fetchedAt, 'search');
   } catch (e) {
