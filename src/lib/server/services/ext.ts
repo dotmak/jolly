@@ -16,6 +16,21 @@ const TORZNAB_PAGE_SIZE = 100;
 const EXT_TO_MAX_PAGES = 100;
 const UA = 'Jolly/1.0';
 
+interface EpisodeSelection {
+  season: number;
+  episodes: number[];
+  perEpisode: number;
+}
+
+interface SearchOptions {
+  refresh?: boolean;
+  ttl?: number;
+  allPages?: boolean;
+  sortBySize?: boolean;
+  maxResults?: number;
+  episodeSelection?: EpisodeSelection;
+}
+
 // ---------------------------------------------------------------------------
 let queue: Promise<unknown> = Promise.resolve();
 let lastCall = 0;
@@ -103,15 +118,25 @@ function parseTorznab(xml: string, imdb?: string): unknown[] {
 
 async function apiCall(
   params: Record<string, string | number | undefined>,
-  allPages = false,
-): Promise<unknown> {
+  opts: Pick<SearchOptions, 'allPages' | 'sortBySize' | 'episodeSelection'> = {},
+): Promise<StoredTorrent[]> {
   const c = credentials();
   const type = String(params.type ?? 'name');
-  const query = String(params.query ?? '');
+  const rawQuery = String(params.query ?? '');
+  const query = params.season && type !== 'imdb' && !/\bS\d{1,2}\b/i.test(rawQuery)
+    ? `${rawQuery} S${String(params.season).padStart(2, '0')}`
+    : rawQuery;
   const categories = String(params.category ?? '');
-  const torrents: unknown[] = [];
+  const torrents = new Map<number, StoredTorrent>();
   const seenIds = new Set<number>();
-  const pageCount = allPages ? EXT_TO_MAX_PAGES : 1;
+  const seenPages = new Set<string>();
+  const selection = opts.episodeSelection;
+  const pageCount = opts.allPages || selection ? EXT_TO_MAX_PAGES : 1;
+  const episodeCandidates = new Map<number, Map<number, StoredTorrent>>();
+  for (const episode of selection?.episodes ?? []) episodeCandidates.set(episode, new Map());
+  let completeAtPage: number | null = null;
+  const preferredResolution = cfg().preferredResolution;
+
   for (let pageNumber = 1; pageNumber <= pageCount; pageNumber++) {
     const page = await enqueue(async () => {
       const url = new URL('/api', c.proxyUrl);
@@ -119,6 +144,10 @@ async function apiCall(
       url.searchParams.set('limit', String(TORZNAB_PAGE_SIZE));
       url.searchParams.set('offset', '0');
       url.searchParams.set('page', String(pageNumber));
+      if (opts.sortBySize || opts.episodeSelection) {
+        url.searchParams.set('sort', 'size');
+        url.searchParams.set('order', 'desc');
+      }
       if (type === 'imdb') {
         if (params.kind === 'movie' || params.kind === 'tv') {
           url.searchParams.set('t', params.kind === 'movie' ? 'movie' : 'tvsearch');
@@ -147,21 +176,55 @@ async function apiCall(
       if (!res.ok) throw new HttpError(`EXT.to proxy returned HTTP ${res.status}`, 502);
       if (!text.includes('<rss') && !text.includes('<channel')) throw new HttpError('EXT.to proxy returned an invalid Torznab response', 502);
       return {
-        torrents: parseTorznab(text, type === 'imdb' ? query : undefined),
+        torrents: toList(parseTorznab(text, type === 'imdb' ? query : undefined))
+          .sort(comparePreferredSize),
         count: [...text.matchAll(/<item(?:\s[^>]*)?>/gi)].length,
       };
     });
     if (page.count === 0) break;
+    const signature = page.torrents.map((t) => t.id).sort((a, b) => a - b).join(',');
+    if (seenPages.has(signature)) break;
+    seenPages.add(signature);
+
     for (const torrent of page.torrents) {
-      if (torrent && typeof torrent === 'object' && 'id' in torrent && typeof torrent.id === 'number') {
-        if (seenIds.has(torrent.id)) continue;
-        seenIds.add(torrent.id);
+      if (seenIds.has(torrent.id)) continue;
+      seenIds.add(torrent.id);
+
+      if (selection) {
+        const release = torrent.release;
+        const start = release.episode;
+        if (release.pack || release.season !== selection.season || start === null) continue;
+        const end = release.episodeEnd ?? start;
+        const matching = selection.episodes.filter((episode) => episode >= start && episode <= end);
+        if (!matching.length) continue;
+        torrents.set(torrent.id, torrent);
+        for (const episode of matching) episodeCandidates.get(episode)?.set(torrent.id, torrent);
+      } else {
+        torrents.set(torrent.id, torrent);
       }
-      torrents.push(torrent);
     }
-    if (!allPages) break;
+
+    if (selection) {
+      const complete = [...episodeCandidates.values()].every((candidates) => candidates.size >= selection.perEpisode);
+      const preferredComplete = [...episodeCandidates.values()].every((candidates) =>
+        [...candidates.values()].filter((torrent) => torrent.release.resolution === preferredResolution).length >= selection.perEpisode,
+      );
+      if (preferredComplete) break;
+      if (complete && completeAtPage === null) completeAtPage = pageNumber;
+      if (completeAtPage !== null && pageNumber > completeAtPage) break;
+    } else if (!opts.allPages) {
+      break;
+    }
   }
-  return torrents;
+  if (selection) {
+    const selected = new Map<number, StoredTorrent>();
+    for (const candidates of episodeCandidates.values()) {
+      for (const torrent of [...candidates.values()].sort(comparePreferredSize).slice(0, selection.perEpisode))
+        selected.set(torrent.id, torrent);
+    }
+    return [...selected.values()];
+  }
+  return [...torrents.values()];
 }
 
 // ---------------------------------------------------------------------------
@@ -250,6 +313,13 @@ function toList(body: unknown): StoredTorrent[] {
   return arr.map(normalize).filter((t): t is StoredTorrent => t !== null);
 }
 
+function comparePreferredSize(a: StoredTorrent, b: StoredTorrent): number {
+  const preferred = cfg().preferredResolution;
+  const aPreferred = a.release.resolution === preferred ? 1 : 0;
+  const bPreferred = b.release.resolution === preferred ? 1 : 0;
+  return bPreferred - aPreferred || b.size - a.size;
+}
+
 function saveTorrents(list: StoredTorrent[]) {
   if (!list.length) return;
   const d = db();
@@ -311,10 +381,18 @@ const inflight = new Map<string, Promise<SearchResult>>();
 async function searchCached(
   key: string,
   params: Record<string, string | number | undefined>,
-  opts: { refresh?: boolean; ttl?: number; allPages?: boolean } = {},
+  opts: SearchOptions = {},
 ): Promise<SearchResult> {
-  const { refresh = false, ttl = cfg().ext.cacheHours * HOUR, allPages = false } = opts;
-  const cacheKey = allPages ? `all:${key}` : key;
+  const { refresh = false, ttl = cfg().ext.cacheHours * HOUR } = opts;
+  const preferred = cfg().preferredResolution;
+  const cacheScope = opts.episodeSelection
+    ? `episodes${opts.episodeSelection.perEpisode}-${preferred}:${opts.episodeSelection.episodes.join('-')}`
+    : opts.maxResults
+      ? `top${opts.maxResults}${opts.sortBySize ? '-size' : ''}-${preferred}`
+      : opts.allPages
+        ? 'all'
+        : '';
+  const cacheKey = cacheScope ? `${cacheScope}:${key}` : key;
   const row = db()
     .prepare('SELECT results, fetched_at FROM ext_search WHERE key = ?')
     .get(cacheKey) as { results: string; fetched_at: number } | undefined;
@@ -335,7 +413,10 @@ async function searchCached(
 
   const p = (async (): Promise<SearchResult> => {
     try {
-      const torrents = toList(await apiCall(params, allPages));
+      const fetched = await apiCall(params, opts);
+      const torrents = opts.sortBySize ? [...fetched].sort((a, b) => b.size - a.size) : [...fetched];
+      if (opts.maxResults) torrents.splice(opts.maxResults);
+      if (opts.episodeSelection || opts.maxResults) torrents.sort(comparePreferredSize);
       const fetchedAt = Date.now();
       saveTorrents(torrents);
       db()
@@ -365,7 +446,7 @@ async function searchCached(
 
 export function searchImdb(
   imdb: string,
-  opts: { season?: number; refresh?: boolean; kind?: MediaType | 'all'; allPages?: boolean } = {},
+  opts: SearchOptions & { season?: number; kind?: MediaType | 'all' } = {},
 ) {
   return searchCached(
     `imdb:${imdb}${opts.season ? `:s${opts.season}` : ''}`,
@@ -376,7 +457,7 @@ export function searchImdb(
       season: opts.season,
       kind: opts.kind,
     },
-    { refresh: opts.refresh, allPages: opts.allPages },
+    opts,
   );
 }
 
@@ -390,14 +471,15 @@ function categoriesFor(kind: MediaType | 'all'): number[] {
 export function searchName(
   query: string,
   kind: MediaType | 'all' = 'all',
-  opts: { refresh?: boolean; allPages?: boolean } = {},
+  opts: SearchOptions & { season?: number } = {},
 ) {
   return searchCached(
-    `name:${kind}:${query.toLowerCase()}`,
+    `name:${kind}:${query.toLowerCase()}${opts.season ? `:s${opts.season}` : ''}`,
     {
       action: 'search-torrents',
       type: 'name',
       query,
+      season: opts.season,
       kind,
       category: categoriesFor(kind).join(',') || undefined,
     },

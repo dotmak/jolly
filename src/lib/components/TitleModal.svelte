@@ -74,6 +74,7 @@
 		const q = new URLSearchParams(
 				d.imdb ? { imdb: d.imdb, kind: d.type } : { q: d.title, kind: d.type }
 		);
+		if (d.type === 'tv') q.set('tmdbId', String(d.id));
 		for (const [k, v] of Object.entries(extra)) q.set(k, v);
 		return `/api/ext/search?${q}`;
 	}
@@ -105,10 +106,9 @@
 		try {
 			const r = await api<SearchResponse>(searchUrl(d, { season: String(n) }));
 			if (details !== d || !result) return;
-			const known = new Set(result.torrents.map((t) => t.id));
-			const extra = r.torrents.filter((t) => !known.has(t.id));
-			result.torrents = [...result.torrents, ...extra];
-			toast(extra.length ? `Found ${extra.length} more torrent(s) for season ${n}` : `Nothing new for season ${n}`, 'info');
+			const otherSeasons = result.torrents.filter((t) => t.release.season !== n);
+			result.torrents = [...otherSeasons, ...r.torrents];
+			toast(r.torrents.length ? `Found ${r.torrents.length} torrent(s) for season ${n}` : `No torrents found for season ${n}`, 'info');
 		} catch (e) {
 			toast(e instanceof Error ? e.message : String(e), 'error');
 		} finally {
@@ -189,6 +189,7 @@
 		nameLoading = true;
 		try {
 			const q = new URLSearchParams({ q: name.slice(0, 200), kind: d.type });
+			if (d.type === 'tv') q.set('tmdbId', String(d.id));
 			const r = await api<SearchResponse>(`/api/ext/search?${q}`);
 			if (details !== d || !result) return;
 			result.torrents = r.torrents;
@@ -349,6 +350,9 @@
 							{#if !tabbed}<h3 class="flex items-center gap-2 text-[17px] font-bold">
 									On EXT.to {#if result}<span class={count}>{result.torrents.length}</span>{/if}
 								</h3>{/if}
+							<span class="text-[12.5px] text-muted">
+								{d.type === 'movie' ? 'Top 50 by size · preferred quality first' : 'Up to 10 largest per aired episode · preferred quality first · packs excluded'}
+							</span>
 							{#if result}
 								<span class="text-[12.5px] text-muted">
 									{result.cached ? `cached ${ago(result.fetchedAt)}` : 'just checked'}{result.stale ? ' (stale)' : ''}
@@ -360,7 +364,7 @@
 									class="group btn sm"
 									onclick={() => loadTorrents({ refresh: true })}
 									disabled={extLoading}
-									title="Search all EXT.to result pages again"
+									title="Refresh size-ranked EXT.to results"
 								>
 									<RefreshCw size={14} class={extLoading ? 'animate-spin' : 'transition-transform duration-500 group-hover:rotate-180'} /> Refresh
 								</button>

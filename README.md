@@ -13,7 +13,7 @@ TMDB (popular per platform) ─► IMDb id ─► EXT.to search ─► pick fold
 - **EXT.to availability badges** on every poster: best quality, number of torrents. There's also an "Only on EXT.to" filter.
 - **IMDb ratings for movies**: movie ratings (posters, title view, *Top rated* and the minimum-rating filter) come from the official IMDb dataset (`title.ratings.tsv.gz`, ~7 MB from datasets.imdbws.com), downloaded at start-up and refreshed daily into SQLite. Series keep their TMDB rating.
 - **Phones**: bottom tab bar, swipeable filter rows, larger touch targets and safe-area support for notched screens.
-- **Title view**: details, latest and next episode, and every EXT.to torrent with parsed release info (resolution, source, codec, HDR, audio, platform, season/episode, RO subs, seeders and leechers). Torrents can be filtered by quality and season, and a ★ marks the recommended pick.
+- **Title view**: details, latest and next episode, and size-ranked EXT.to choices with parsed release info (resolution, source, codec, HDR, audio, platform, season/episode, RO subs, seeders and leechers). Movies show the 50 largest results; series show up to 10 largest releases per aired episode. Both prioritize the configured resolution (for example, 2160p), and series season packs are excluded. Torrents can be filtered by quality and season, and a ★ marks the recommended pick.
 - **"Download to…" folder picker**: browse your media drive (e.g. `T:\`) and pick the folder for each download.
   - It remembers the last folder used for movies and for series.
   - It finds the show's or movie's existing folder (`TV Series\The Last of Us (2023)`), so new episodes land next to the old ones.
@@ -31,7 +31,7 @@ TMDB (popular per platform) ─► IMDb id ─► EXT.to search ─► pick fold
 ### EXT.to availability searches
 
 - Search results are cached for 12 hours by default. Refreshes within 2 minutes reuse the last result.
-- Opening a title and manual searches fetch EXT.to's available result pages (up to 100 pages supported by the proxy, 100 results per proxy request). Background availability and auto-follow checks stay throttled.
+- Movie and general searches return the 50 largest results by size. Series title searches run season by season, collect up to 10 largest non-pack releases for each aired episode, and stop once those choices are covered or the proxy runs out of pages. The configured preferred resolution is prioritized without removing lower-resolution fallbacks. Background availability and auto-follow checks stay throttled.
 - Opening a title searches EXT.to by IMDb ID when available. **Auto-check EXT.to** searches titles shown in Discover, while **Only on EXT.to** checks titles so it can filter out unavailable results.
 - Following searches EXT.to by IMDb ID when a new aired episode is missing. Checks are throttled to every 2 hours for new episodes and every 12 hours for older ones.
 
