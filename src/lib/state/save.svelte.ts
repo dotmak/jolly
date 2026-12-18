@@ -1,49 +1,31 @@
 import type { AddResult, MediaType, TorrentInfo } from '$lib/types';
 
 export interface SaveRequest {
-	/** one torrent, or a batch (e.g. every episode of an airing season) saved to the same folder */
 	torrents: TorrentInfo[];
 	mediaType: MediaType;
 	tmdbId: number | null;
-	/** only choose a folder (e.g. for auto-downloads of a followed series); nothing is sent */
-	pickOnly?: { title: string };
 }
 
-/** Results per torrent id; torrents that failed are missing. */
 export type SaveOutcome = Map<number, AddResult>;
-
-export interface PickedFolder {
-	path: string;
-	subfolder: string | null;
-	display: string;
-}
-
-/** Folder used by the most recent successful send from the dialog (so a batch can also follow the series there). */
-export const lastSent: { folder: { path: string; subfolder: string | null } | null } = { folder: null };
 
 /** Single, app-wide "Download to…" dialog. `requestSave` resolves with the results, or null if cancelled. */
 export const saveDialog = $state<{ req: SaveRequest | null }>({ req: null });
 
-let resolver: ((r: SaveOutcome | PickedFolder | null) => void) | null = null;
+let resolver: ((result: SaveOutcome | null) => void) | null = null;
 
-function open(req: SaveRequest) {
+function open(request: SaveRequest): Promise<SaveOutcome | null> {
 	resolver?.(null);
-	saveDialog.req = req;
-	return new Promise<SaveOutcome | PickedFolder | null>((resolve) => (resolver = resolve));
+	saveDialog.req = request;
+	return new Promise((resolve) => (resolver = resolve));
 }
 
-export function requestSave(req: Omit<SaveRequest, 'pickOnly'>): Promise<SaveOutcome | null> {
-	return open(req) as Promise<SaveOutcome | null>;
+export function requestSave(request: SaveRequest): Promise<SaveOutcome | null> {
+	return open(request);
 }
 
-/** Ask for a folder without downloading anything. */
-export function requestFolder(opts: { mediaType: MediaType; tmdbId: number; title: string }): Promise<PickedFolder | null> {
-	return open({ torrents: [], mediaType: opts.mediaType, tmdbId: opts.tmdbId, pickOnly: { title: opts.title } }) as Promise<PickedFolder | null>;
-}
-
-export function finishSave(result: SaveOutcome | PickedFolder | null) {
+export function finishSave(result: SaveOutcome | null): void {
 	saveDialog.req = null;
-	const r = resolver;
+	const resolve = resolver;
 	resolver = null;
-	r?.(result);
+	resolve?.(result);
 }

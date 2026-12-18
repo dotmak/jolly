@@ -69,12 +69,14 @@
 	import { page } from '$app/state';
 	import { api } from '$lib/api';
 	import { bytes } from '$lib/format';
-	import { ArrowDownToLine, Compass, LogOut, Play, Search, Settings, TriangleAlert, Zap } from '@lucide/svelte';
+	import { ArrowDownToLine, Compass, LogOut, Play, Search, Settings, Star, TriangleAlert } from '@lucide/svelte';
 	import SaveDialog from '$lib/components/SaveDialog.svelte';
 	import TitleModal from '$lib/components/TitleModal.svelte';
 	import Toasts from '$lib/components/Toasts.svelte';
 	import { app, refreshQbit, refreshStatus } from '$lib/state/app.svelte';
 	import { display, effectiveScale, SCALES } from '$lib/state/display.svelte';
+	import { loadFavorites } from '$lib/state/favorites.svelte';
+	import { toast } from '$lib/state/toast.svelte';
 
 	let { children } = $props();
 
@@ -106,7 +108,7 @@
 	const nav = [
 		{ href: '/', label: 'Discover', short: 'Discover', icon: Compass },
 		{ href: '/search', label: 'Search', short: 'Search', icon: Search },
-		{ href: '/following', label: 'Following', short: 'Following', icon: Zap },
+		{ href: '/favorites', label: 'Favorites', short: 'Favorites', icon: Star },
 		{ href: '/downloads', label: 'Downloads', short: 'Downloads', icon: ArrowDownToLine },
 		{ href: '/settings', label: 'Settings', short: 'Settings', icon: Settings }
 	] as const;
@@ -137,6 +139,7 @@
 		if (isLogin) return;
 		refreshStatus();
 		refreshQbit();
+		loadFavorites().catch((e) => toast(e instanceof Error ? e.message : String(e), 'error'));
 		const a = setInterval(refreshStatus, 30_000);
 		const b = setInterval(refreshQbit, 60_000);
 		return () => {
@@ -154,6 +157,7 @@
 {#if isLogin}
 	{@render children()}
 {:else}
+	<div class="flex min-h-dvh flex-col">
 	<header class="sticky top-0 z-100 border-b border-line bg-bg/80 pt-[env(safe-area-inset-top)] backdrop-blur-md backdrop-saturate-150 max-[700px]:bg-bg max-[700px]:backdrop-blur-none max-[700px]:pt-[calc(env(safe-area-inset-top)+10px)]">
 		<div class="container flex h-15 items-center gap-7 max-[900px]:gap-3 max-[700px]:h-13">
 			<a href="/" class="group flex items-center gap-2.5 text-[15px] font-bold tracking-tight">
@@ -237,14 +241,14 @@
 		</div>
 	{/if}
 
-	<main class="container pb-20 max-[700px]:pb-[calc(84px+env(safe-area-inset-bottom))]">
+	<main class="container flex-1 pb-20 max-[700px]:pb-[calc(84px+env(safe-area-inset-bottom))]">
 		{@render children()}
 	</main>
 
 	<!-- Phones: the sections move to a bottom tab bar, within thumb reach. -->
 	<nav
 		class:!hidden={kbOpen}
-		class="fixed inset-x-0 bottom-0 z-100 hidden border-t border-line bg-bg/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-md backdrop-saturate-150 max-[700px]:grid"
+		class="fixed inset-x-0 bottom-0 z-100 hidden h-[calc(60px+env(safe-area-inset-bottom))] border-t border-line bg-bg/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-md backdrop-saturate-150 max-[700px]:grid"
 		style={`grid-template-columns: repeat(${nav.length}, minmax(0, 1fr));${barShift ? ` transform: translateY(${barShift}px);` : ''}`}
 		aria-label="Sections"
 	>
@@ -265,6 +269,7 @@
 
 	<TitleModal />
 	<SaveDialog />
+	</div>
 {/if}
 
 <Toasts />

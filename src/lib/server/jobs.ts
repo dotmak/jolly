@@ -1,7 +1,6 @@
 import { cfg, configured } from '$lib/server/core/config';
 import { cleanup, db } from '$lib/server/core/db';
 import * as catalog from '$lib/server/actions/catalog';
-import * as follows from '$lib/server/actions/follows';
 import { errMsg } from '$lib/server/core/http';
 import * as jellyfin from '$lib/server/services/jellyfin';
 import * as qbit from '$lib/server/services/qbit';
@@ -30,17 +29,6 @@ export function startJobs(): void {
 		const growCatalog = () => catalog.grow(200).catch((e) => console.warn(`[jobs] catalog: ${errMsg(e)}`));
 		setTimeout(growCatalog, 15_000).unref();
 		setInterval(growCatalog, 30 * 60_000).unref();
-	}
-
-	// Followed series: search EXT.to only when an aired episode is still missing.
-	if (on.ext && on.qbit && on.tmdb) {
-		const run = () =>
-			follows
-				.checkAll({ allowSearch: true })
-				.then((n) => n && console.log(`[jobs] auto-download sent ${n} episode(s)`))
-				.catch((e) => console.warn(`[jobs] follow check failed: ${errMsg(e)}`));
-		setTimeout(run, 60_000).unref();
-		setInterval(run, 15 * 60_000).unref();
 	}
 
 	// Tell Jellyfin to rescan once something we sent finishes downloading.

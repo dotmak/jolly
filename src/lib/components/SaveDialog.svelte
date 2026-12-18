@@ -5,7 +5,7 @@
 	import { addTorrents } from '$lib/actions/downloads';
 	import { api } from '$lib/api';
 	import { bytes } from '$lib/format';
-	import { finishSave, lastSent, saveDialog, type SaveOutcome } from '$lib/state/save.svelte';
+	import { finishSave, saveDialog, type SaveOutcome } from '$lib/state/save.svelte';
 	import { toast } from '$lib/state/toast.svelte';
 	import type { BrowseResult } from '$lib/types';
 
@@ -82,10 +82,6 @@
 		const r = saveDialog.req;
 		if (!r || !browse || submitting) return;
 		if (choice === 'new' && !newName.trim()) return;
-		if (r.pickOnly) {
-			finishSave({ path: browse.path, subfolder, display: preview });
-			return;
-		}
 		submitting = true;
 		submitError = null;
 		progress = 0;
@@ -116,7 +112,6 @@
 			return;
 		}
 		if (errors.length) toast(`${errors.length} failed – ${errors[0]}`, 'error', 9000);
-		lastSent.folder = { path: browse.path, subfolder };
 		finishSave(out);
 	}
 
@@ -153,18 +148,14 @@
 			transition:scale={{ start: 0.96, duration: 160 }}
 		>
 			<header class="flex items-center justify-between">
-				<h3 class="text-[17px] font-bold">{req.pickOnly ? 'Save new episodes to…' : 'Download to…'}</h3>
+				<h3 class="text-[17px] font-bold">Download to…</h3>
 				<button
 					class="grid size-10 place-items-center rounded-full text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg"
 					aria-label="Cancel"
 					onclick={close}><X size={16} /></button
 				>
 			</header>
-			{#if req.pickOnly}
-				<div class={torrentRow}>
-					<span class="min-w-0 flex-1 truncate">New episodes of <b>{req.pickOnly.title}</b> will be saved here</span>
-				</div>
-			{:else if req.torrents.length === 1}
+			{#if req.torrents.length === 1}
 				<div class={torrentRow} title={req.torrents[0].name}>
 					<span class="min-w-0 flex-1 truncate">{req.torrents[0].name}</span>
 					<span class="shrink-0 text-muted">{bytes(req.torrents[0].size)}</span>
@@ -258,9 +249,7 @@
 					disabled={!browse || submitting || (choice === 'new' && !newName.trim())}
 				>
 					{#if submitting}<span class="spinner"></span>{:else}<Download size={15} />{/if}
-					{#if req.pickOnly}
-						Use this folder
-					{:else if submitting && req.torrents.length > 1}
+					{#if submitting && req.torrents.length > 1}
 						Sending {progress + 1}/{req.torrents.length}
 					{:else}
 						Download{req.torrents.length > 1 ? ` all ${req.torrents.length}` : ''} here

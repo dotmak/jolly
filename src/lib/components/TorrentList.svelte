@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
-	import { untrack } from 'svelte';
 	import { addTorrent, addTorrents } from '$lib/actions/downloads';
 	import { api } from '$lib/api';
 	import { ago, bytes } from '$lib/format';
@@ -16,8 +15,7 @@
 		seriesPlans
 	} from '$lib/release';
 	import { app } from '$lib/state/app.svelte';
-	import { follow, follows, followsState, loadFollows } from '$lib/state/follows.svelte';
-	import { lastSent, requestSave } from '$lib/state/save.svelte';
+	import { requestSave } from '$lib/state/save.svelte';
 	import { toast } from '$lib/state/toast.svelte';
 	import type {
 		DownloadItem,
@@ -31,7 +29,6 @@
 		TorrentInfo
 	} from '$lib/types';
 	import { Check, Download, Star } from '@lucide/svelte';
-	import { slide } from 'svelte/transition';
 
 	type SortMode = 'best' | 'episode' | 'seeders' | 'newest' | 'size';
 
@@ -41,10 +38,6 @@
 		tmdbId = null,
 		seasons = [],
 		compact = false,
-		onseason,
-		onepisodes,
-		selectedEpisodes = [],
-		seasonLoading = null,
 		airing = [],
 		owned = null
 	}: {
@@ -53,10 +46,6 @@
 		tmdbId?: number | null;
 		seasons?: Season[];
 		compact?: boolean;
-		onseason?: (n: number | null) => void;
-		onepisodes?: (season: number, episodes: number[]) => void;
-		selectedEpisodes?: number[];
-		seasonLoading?: number | null;
 		/** seasons still airing (episodes released one by one) */
 		airing?: number[];
 		/** what's already downloaded for this title, so "Whole series" skips it */
@@ -69,16 +58,9 @@
 	const isTv = $derived(mediaType === 'tv' || (!mediaType && torrents.some((t) => t.release.season !== null)));
 
 	let res = $state<'all' | Resolution>('all');
-	let season = $state<'all' | number>('all');
 	let sortChoice = $state<SortMode | null>(null);
 	let expanded = $state(false);
 	const sort = $derived<SortMode>(sortChoice ?? (isTv ? 'episode' : 'best'));
-
-	const inSeason = (t: TorrentInfo, s: number) => {
-		const r = t.release;
-		if (r.season === null) return r.pack; // complete-series packs match every season
-		return s >= r.season && s <= (r.seasonEnd ?? r.season);
-	};
 
 	const resCounts = $derived.by(() => {
 		const m = new Map<Resolution, number>();
@@ -86,37 +68,9 @@
 		return m;
 	});
 
-	const seasonCounts = $derived.by(() => {
-		const m = new Map<number, number>();
-		for (const t of torrents) {
-			const r = t.release;
-			if (r.season === null) continue;
-			const end = Math.min(r.seasonEnd ?? r.season, r.season + 40);
-			for (let s = r.season; s <= end; s++) m.set(s, (m.get(s) ?? 0) + 1);
-		}
-		return m;
-	});
-
-	const seasonList = $derived(
-		[...new Set([...seasons.map((s) => s.number), ...seasonCounts.keys()])].sort((a, b) => a - b)
-	);
-
-	function chooseSeason(value: number | null) {
-		season = value ?? 'all';
-		onseason?.(value);
-	}
-
-	function toggleEpisode(seasonNumber: number, episode: number, checked: boolean) {
-		const next = checked
-			? [...new Set([...selectedEpisodes, episode])].sort((a, b) => a - b)
-			: selectedEpisodes.filter((item) => item !== episode);
-		onepisodes?.(seasonNumber, next);
-	}
 
 	const filtered = $derived(
-		torrents.filter(
-			(t) => (res === 'all' || t.release.resolution === res) && (season === 'all' || inSeason(t, season))
-		)
+		torrents.filter((t) => res === 'all' || t.release.resolution === res)
 	);
 
 	const sorted = $derived.by(() => {
@@ -137,7 +91,6 @@
 	});
 
 	const recommendedId = $derived.by(() => {
-		if (isTv && season === 'all') return null;
 		let best: TorrentInfo | null = null;
 		for (const t of filtered) {
 			if (t.seeders === 0) continue;
@@ -214,27 +167,22 @@
 	let bulkDone = $state(0);
 
 	async function sendAll(g: EpisodeGroup) {
-		const r = await sendBatch(`${g.season}:${g.resolution}`, g.torrents, `S${g.season} (${g.resolution})`);
-		if (r && alsoFollow) await followAfter(g.resolution, r.location);
+		await sendBatch(`${g.season}:${g.resolution}`, g.torrents, `S${g.season} (${g.resolution})`);
 	}
 
-	/**
-	 * Send every not-yet-sent torrent of a batch. Returns null if nothing went out,
-	 * otherwise the folder picked (pick-location mode) for a follow to reuse.
-	 */
+	/** Send every not-yet-sent torrent of a batch. */
 	async function sendBatch(
 		key: string,
 		list: TorrentInfo[],
 		label: string
-	): Promise<{ location: { path: string; subfolder: string | null } | null } | null> {
+	): Promise<void> {
 		const todo = list.filter((t) => !isSent(t));
-		if (!todo.length || bulkKey) return null;
+		if (!todo.length || bulkKey) return;
 		if (pickLocation) {
 			// One folder choice for the whole batch; the dialog sends them all.
-			lastSent.folder = null;
 			const r = await requestSave({ torrents: todo, mediaType: 'tv', tmdbId });
 			for (const [id, res] of r ?? []) sentNow.set(id, res.hash ?? null);
-			return r?.size ? { location: lastSent.folder } : null;
+			return;
 		}
 		bulkKey = key;
 		bulkDone = 0;
@@ -255,7 +203,6 @@
 				'success'
 			);
 		if (errors.length) toast(`${errors.length} failed – ${errors[0]}`, 'error', 9000);
-		return sent || dupes ? { location: null } : null;
 	}
 
 	// ---- whole series: every season at one quality ----------------------------------------
@@ -282,41 +229,12 @@
 		t.release.resolution === part.resolution &&
 		(t.release.season === null ? part.kind === 'pack' : t.release.season >= part.season && t.release.season <= part.seasonEnd);
 
-	/** plan waiting for the "also follow?" answer (by key – plans are rebuilt as downloads progress) */
-	let askFollow = $state<string | null>(null);
-
 	function downloadSeries(p: SeriesPlan) {
-		if (p.airing.length && canFollow && !following) askFollow = planKey(p);
-		else void runSeries(p, false);
+		void runSeries(p);
 	}
 
-	async function runSeries(p: SeriesPlan, andFollow: boolean) {
-		askFollow = null;
-		const r = await sendBatch(`series:${planKey(p)}`, p.torrents, `the series (${planName(p)})`);
-		// a mixed plan follows in the quality of its airing season
-		const res = p.resolution ?? p.parts.find((x) => x.airing)?.resolution ?? preferred;
-		if (r && andFollow) await followAfter(res, r.location);
-	}
-
-	// ---- "also follow": keep downloading future episodes in the same quality --------------
-	let alsoFollow = $state(true);
-	const following = $derived(tmdbId ? (follows.get(tmdbId) ?? null) : null);
-	const canFollow = $derived(isTv && !!tmdbId && !!app.status?.configured.ext);
-
-	$effect(() => {
-		if ((groups.length || plans.some((p) => p.airing.length)) && canFollow && !followsState.loaded)
-			untrack(() => loadFollows().catch(() => {}));
-	});
-
-	async function followAfter(resolution: Resolution, location: { path: string; subfolder: string | null } | null) {
-		if (!canFollow || following) return;
-		try {
-			// Start at the airing season: episodes just sent count as done, so nothing is downloaded twice.
-			await follow({ tmdbId: tmdbId!, resolution, from: 'season', location });
-			toast(`Following – new episodes will download automatically in ${resolution}`, 'success', 6000);
-		} catch (e) {
-			toast(`Couldn't follow the series: ${e instanceof Error ? e.message : String(e)}`, 'error', 8000);
-		}
+	async function runSeries(p: SeriesPlan) {
+		await sendBatch(`series:${planKey(p)}`, p.torrents, `the series (${planName(p)})`);
 	}
 
 	function dlState(t: TorrentInfo) {
@@ -372,18 +290,6 @@
 					</button>
 				{/if}
 			</div>
-			{#if askFollow === planKey(p)}
-				<div class="rounded-sm border border-accent/45 bg-accent-soft px-3 py-2.5 text-[13px]" transition:slide={{ duration: 180 }}>
-					<p class="mb-2 text-fg">
-						{seasonRanges(p.airing)} is still airing. Follow the series so new episodes download automatically in {p.resolution ?? p.parts.find((x) => x.airing)?.resolution ?? preferred}?
-					</p>
-					<div class="flex flex-wrap gap-1.5">
-						<button class="btn sm primary" onclick={() => runSeries(p, true)}>Download &amp; follow</button>
-						<button class="btn sm" onclick={() => runSeries(p, false)}>Download only</button>
-						<button class="btn sm ghost" onclick={() => (askFollow = null)}>Cancel</button>
-					</div>
-				</div>
-			{/if}
 		{/each}
 	</div>
 {/if}
@@ -419,19 +325,6 @@
 				{/if}
 			</div>
 		{/each}
-		{#if canFollow}
-			{#if following}
-				<p class="mt-1 animate-fade-up text-[12.5px] text-green">
-					<Check size={13} class="inline align-[-2px]" /> Following in {following.resolution}{following.paused ? ' (paused)' : ''} – new episodes download automatically.
-					<a class="ml-1 text-accent hover:underline" href="/following">Manage</a>
-				</p>
-			{:else}
-				<label class="mt-1 flex cursor-pointer items-center gap-2 text-[12.5px] text-fg-2">
-					<input type="checkbox" class="accent-accent" bind:checked={alsoFollow} />
-					Also follow this series – auto-download future episodes in the quality you download now
-				</label>
-			{/if}
-		{/if}
 	</div>
 {/if}
 
@@ -456,42 +349,6 @@
 				</select>
 			</label>
 		</div>
-		{#if isTv && seasonList.length}
-			<div class="flex flex-wrap items-center gap-1.5">
-				<button class="chip sm" class:active={season === 'all'} disabled={seasonLoading !== null} onclick={() => chooseSeason(null)}>All seasons</button>
-				{#each seasonList as s (s)}
-					<button
-						class="chip sm"
-						class:active={season === s}
-						class:opacity-50={!seasonCounts.get(s)}
-						disabled={seasonLoading !== null}
-						onclick={() => chooseSeason(s)}
-					>
-						S{s}{#if seasonCounts.get(s)}<span class={count}>{seasonCounts.get(s)}</span>{/if}
-					</button>
-				{/each}
-			</div>
-			{#if season !== 'all'}
-				{@const selectedSeason = seasons.find((item) => item.number === season)}
-				{#if selectedSeason?.episodes}
-					<div class="flex flex-wrap items-center gap-1.5">
-						<span class="mr-1 text-[12px] text-muted">Episodes · select for 50 results each</span>
-						{#each Array.from({ length: selectedSeason.episodes }, (_, index) => index + 1) as episode (episode)}
-							<label class="chip sm cursor-pointer" class:active={selectedEpisodes.includes(episode)}>
-								<input
-									type="checkbox"
-									class="sr-only"
-									checked={selectedEpisodes.includes(episode)}
-									disabled={seasonLoading !== null}
-									onchange={(event) => toggleEpisode(selectedSeason.number, episode, event.currentTarget.checked)}
-								/>
-								E{String(episode).padStart(2, '0')}
-							</label>
-						{/each}
-					</div>
-				{/if}
-			{/if}
-		{/if}
 	</div>
 {/if}
 
@@ -575,16 +432,5 @@
 	<button class="btn ghost sm mx-auto mt-2 flex" onclick={() => (expanded = !expanded)}>
 		{expanded ? 'Show fewer' : `Show all ${sorted.length}`}
 	</button>
-{/if}
-
-{#if !compact && isTv && season !== 'all' && onseason}
-	<p class="mt-3.5 flex flex-wrap items-center gap-1.5 text-[13px] text-muted">
-		Missing episodes?
-		<button class="inline-flex items-center gap-1.5 text-accent hover:underline disabled:cursor-default disabled:opacity-60" disabled={seasonLoading !== null} onclick={() => onseason?.(season as number)}>
-			{#if seasonLoading === season}<span class="spinner"></span>{/if}
-			Search EXT.to for season {season} specifically
-		</button>
-		<span class="muted">(searches all available result pages)</span>
-	</p>
 {/if}
 

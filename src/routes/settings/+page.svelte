@@ -115,7 +115,7 @@
 					<span class="w-23 shrink-0 text-[13px] text-fg-2">Auto-search</span>
 					<Switch
 						checked={s.nyaa.autoSearch}
-						label="Search automatically when opening Japanese animation"
+						label="Search Japanese anime movies automatically when opened"
 						onchange={(v) => setNyaa({ autoSearch: v })}
 					/>
 				</div>

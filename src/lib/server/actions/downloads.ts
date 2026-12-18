@@ -106,8 +106,7 @@ export const resumeTorrents = (hashes: string[]) => qbit.control('resume', hashe
 
 /**
  * Remove torrents from qBittorrent. With `deleteFiles` the files go too: the title page then
- * stops showing them as downloaded, but the history row stays so Following won't download the
- * same episodes again.
+ * stops showing them as downloaded, but the history row stays for download history.
  */
 export async function removeTorrents(hashes: string[], deleteFiles: boolean): Promise<void> {
 	await qbit.remove(hashes, deleteFiles);

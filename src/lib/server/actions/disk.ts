@@ -11,7 +11,7 @@ import { fromQbitPath, libraryMode, listFolders, localPath, matchesTitle, normTi
  *
  * Reads the library folder directly (no Jellyfin): finds the series' folders, then reads
  * "SxxEyy" from the video file names. Where it looks:
- *  1. folders Jolly itself saved this series to (download history, Following),
+ *  1. folders Jolly itself saved this series to (download history),
  *  2. inside the TV folder(s): a folder for the series ("Family Guy (1999)", "[tmdbid-1434]")
  *     or release folders/files named after it ("Family.Guy.S05.1080p…").
  * A handful of directory listings per series, cached for 5 minutes. Only works when the library
@@ -99,7 +99,6 @@ async function scan(s: SeriesRef): Promise<Episodes | null> {
 	const saved = db()
 		.prepare('SELECT DISTINCT save_path FROM downloads WHERE (tmdb_id = ? OR (imdb IS NOT NULL AND imdb = ?)) AND save_path IS NOT NULL')
 		.all(s.id, s.imdb ?? '') as { save_path: string }[];
-	const follow = db().prepare('SELECT location FROM follows WHERE tmdb_id = ?').get(s.id) as { location: string | null } | undefined;
 	const bases = new Set<string>();
 	for (const { save_path } of saved) {
 		const rel = fromQbitPath(save_path);
@@ -109,15 +108,6 @@ async function scan(s: SeriesRef): Promise<Episodes | null> {
 		// ("TV Series") – look for the series inside it instead of reading everything.
 		if (segs.length && isSeries(segs[segs.length - 1])) targets.add(segs.join('/'));
 		else bases.add(segs.join('/'));
-	}
-	if (follow?.location) {
-		try {
-			const loc = JSON.parse(follow.location) as { path: string; subfolder: string | null };
-			if (loc.subfolder) targets.add(splitRel(`${loc.path}/${loc.subfolder}`).join('/'));
-			else bases.add(splitRel(loc.path).join('/'));
-		} catch {
-			/* ignore */
-		}
 	}
 	// 2) The TV folder, and its sibling series folders ("Anime" next to "TV Series")
 	const tvBase = splitRel(await tvBaseFolder());

@@ -46,23 +46,17 @@ CREATE TABLE IF NOT EXISTS downloads (
 );
 CREATE INDEX IF NOT EXISTS downloads_hash ON downloads(hash);
 
--- followed series: new episodes are sent to qBittorrent automatically, once, in one quality
-CREATE TABLE IF NOT EXISTS follows (
-	tmdb_id INTEGER PRIMARY KEY,
-	imdb TEXT,
+-- titles the user has saved for quick access
+CREATE TABLE IF NOT EXISTS favorites (
+	media_type TEXT NOT NULL CHECK (media_type IN ('movie', 'tv')),
+	tmdb_id INTEGER NOT NULL,
 	title TEXT NOT NULL,
 	year INTEGER,
 	poster TEXT,
-	resolution TEXT NOT NULL,
-	from_season INTEGER NOT NULL,
-	from_episode INTEGER NOT NULL,
-	location TEXT,
-	paused INTEGER NOT NULL DEFAULT 0,
-	created_at INTEGER NOT NULL,
-	checked_at INTEGER,
-	searched_at INTEGER,
-	last_error TEXT
+	saved_at INTEGER NOT NULL,
+	PRIMARY KEY (media_type, tmdb_id)
 );
+CREATE INDEX IF NOT EXISTS favorites_saved_at ON favorites(saved_at DESC);
 -- "All" on Discover: every title seen on EXT.to, matched to TMDB once (no EXT.to calls)
 CREATE TABLE IF NOT EXISTS catalog (
 	imdb TEXT PRIMARY KEY,
@@ -89,6 +83,8 @@ export function db(): DatabaseSync {
 function migrate(d: DatabaseSync): void {
 	const has = (table: string, col: string) =>
 		(d.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).some((c) => c.name === col);
+	const hasTable = (table: string) =>
+		!!d.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table);
 	// set when the torrent was removed from qBittorrent together with its files
 	if (!has('downloads', 'files_deleted_at')) d.exec('ALTER TABLE downloads ADD COLUMN files_deleted_at INTEGER');
 	// Drop the superseded provider's cache tables and refresh the EXT.to catalog once.
@@ -101,6 +97,20 @@ function migrate(d: DatabaseSync): void {
 	if (!completeSearch) {
 		d.exec('DELETE FROM ext_search');
 		d.prepare('INSERT INTO kv (key, value, expires_at) VALUES (?, ?, NULL)').run('migration:ext-full-results-v1', 'true');
+	}
+	if (hasTable('follows')) {
+		d.exec('BEGIN');
+		try {
+			d.exec(`
+				INSERT OR IGNORE INTO favorites (media_type, tmdb_id, title, year, poster, saved_at)
+				SELECT 'tv', tmdb_id, title, year, poster, created_at FROM follows;
+				DROP TABLE follows;
+			`);
+			d.exec('COMMIT');
+		} catch (e) {
+			d.exec('ROLLBACK');
+			throw e;
+		}
 	}
 	d.exec('DROP TABLE IF EXISTS fl_calls; DROP TABLE IF EXISTS fl_search; DROP TABLE IF EXISTS fl_torrents');
 }

@@ -13,7 +13,7 @@ TMDB (popular per platform) ─► IMDb id ─► EXT.to search ─► pick fold
 - **EXT.to availability badges** on every poster: best quality, number of torrents. There's also an "Only on EXT.to" filter.
 - **IMDb ratings for movies**: movie ratings (posters, title view, *Top rated* and the minimum-rating filter) come from the official IMDb dataset (`title.ratings.tsv.gz`, ~7 MB from datasets.imdbws.com), downloaded at start-up and refreshed daily into SQLite. Series keep their TMDB rating.
 - **Phones**: bottom tab bar, swipeable filter rows, larger touch targets and safe-area support for notched screens.
-- **Title view**: details, latest and next episode, and size-ranked EXT.to choices with parsed release info (resolution, source, codec, HDR, audio, platform, season/episode, RO subs, seeders and leechers). Movies and series initially show the 50 largest results; selecting a season shows the 3 largest releases per aired episode, and selecting episodes shows the 50 largest per episode. The configured resolution (for example, 2160p) is prioritized, and series season packs are excluded. Torrents can be filtered by quality and season, and a ★ marks the recommended pick.
+- **Title view**: details, latest and next episode, and size-ranked EXT.to choices with parsed release info (resolution, source, codec, HDR, audio, platform, season/episode, RO subs, seeders and leechers). Movies search automatically. For series, choose a season (the first is preselected), optionally choose an episode, then press **Search**; each search returns up to 50 largest matching results. Season searches can include season packs; episode searches exclude packs. The configured resolution (for example, 2160p) is prioritized.
 - **"Download to…" folder picker**: browse your media drive (e.g. `T:\`) and pick the folder for each download.
   - It remembers the last folder used for movies and for series.
   - It finds the show's or movie's existing folder (`TV Series\The Last of Us (2023)`), so new episodes land next to the old ones.
@@ -21,8 +21,8 @@ TMDB (popular per platform) ─► IMDb id ─► EXT.to search ─► pick fold
 - **One-click send to qBittorrent**: the server resolves the EXT.to magnet link and sends it straight to qBittorrent; search links stay server-side. Torrents get a category and tag, and live progress is shown in the app.
 - **qBittorrent status**: the header shows the connection and the free space reported by qBittorrent.
 - **Airing seasons**: for a season that is still airing, episodes are grouped by quality (2160p / 1080p / 720p …) with one **Download all** button per quality. It picks the best release of each episode and skips episodes already sent.
-- **Following (auto-download)**: follow a series in one quality and every new episode is sent to qBittorrent automatically, once. "Once" also counts episodes you downloaded by hand, in any quality, and season packs. You can also follow straight from **Download all**. Manage the queue on the *Following* page: change quality, pause, remove, check now.
-- **nyaa.si (optional, for anime)**: turn it on in **Settings**. Titles then get an *On nyaa.si* section, searched automatically for Japanese animation and by button otherwise, using the romaji title. Downloads go to qBittorrent the same way. Anime release names (`[Group] Title - 05 (1080p)`) are parsed for episode, quality and group. Auto-download (Following) uses EXT.to only.
+- **Favorites**: save any movie or series with the star on its poster or title details. Find them in **Favorites**; saving a favorite never starts a download. Existing Following entries are migrated to Favorites.
+- **nyaa.si (optional, for anime)**: turn it on in **Settings**. Titles then get an *On nyaa.si* section, searched by button; Japanese anime movies can be searched automatically if enabled. Series searches stay manual. Queries use the romaji title. Downloads go to qBittorrent the same way. Anime release names (`[Group] Title - 05 (1080p)`) are parsed for episode, quality and group.
 - **Settings page**: torrent sources (EXT.to connection, nyaa.si category and filter), the status of each connection, and this device's display size.
 - **Downloads**: live qBittorrent view with pause/resume.
 - **Jellyfin (optional)**: an "In library" badge, plus a library scan when a download finishes.
@@ -31,9 +31,9 @@ TMDB (popular per platform) ─► IMDb id ─► EXT.to search ─► pick fold
 ### EXT.to availability searches
 
 - Search results are cached for 12 hours by default. Refreshes within 2 minutes reuse the last result.
-- Movie and general searches return the 50 largest results by size. Opening a series returns its 50 largest non-pack results across seasons. Selecting a season returns up to 3 largest non-pack releases per aired episode; selecting one or more episodes returns up to 50 per selected episode. These episode searches stop when the requested results are covered or the proxy runs out of pages. The configured preferred resolution is prioritized without removing lower-resolution fallbacks. Background availability and auto-follow checks stay throttled.
-- Opening a title searches EXT.to by IMDb ID when available. **Auto-check EXT.to** searches titles shown in Discover, while **Only on EXT.to** checks titles so it can filter out unavailable results.
-- Following searches EXT.to by IMDb ID when a new aired episode is missing. Checks are throttled to every 2 hours for new episodes and every 12 hours for older ones.
+- Movie and general searches return the 50 largest results by size. Series searches are manual: a season search returns up to 50 largest results for that season (including season packs), and an episode search returns up to 50 for that episode (excluding packs). The configured preferred resolution is prioritized without removing lower-resolution fallbacks. Background availability checks stay throttled.
+- Opening a movie searches EXT.to by IMDb ID when available; opening a series does not search until you press **Search**. **Auto-check EXT.to** searches titles shown in Discover, while **Only on EXT.to** checks titles so it can filter out unavailable results.
+- Favorites are bookmarks only; they never search EXT.to or download automatically.
 
 ## Setup (Docker)
 
@@ -220,12 +220,12 @@ docker compose down                         # stop it (your data is kept)
 
 ### Your data
 
-Followed series, download history, cache and remembered folders are kept in the Docker volume `jolly-data`. Updates, rebuilds and `down` keep it.
+Favorites, download history, cache and remembered folders are kept in the Docker volume `jolly-data`. Existing Following entries are migrated to Favorites when the app starts. Updates, rebuilds and `down` keep it.
 
 ```bash
 # back up to jolly-data.tgz in the current folder
 docker run --rm -v jolly-data:/data -v "$PWD":/backup alpine tar czf /backup/jolly-data.tgz -C /data .
-# start completely fresh (deletes followed series, history and cache!)
+# start completely fresh (deletes favorites, history and cache!)
 docker compose down -v
 ```
 
@@ -315,17 +315,17 @@ src/lib/server/
   services/    one file per outside service – how to talk to it, nothing more
                tmdb, ext (Torznab proxy + cache), nyaa, qbit, jellyfin, bencode (.torrent hashing)
   actions/     what Jolly does, built on services
-               downloads (send, pause, remove), follows (auto-download), owned (what you have),
+               downloads (send, pause, remove), favorites (saved titles), owned (what you have),
                disk (episode files on disk), library (folder picker), catalog ("All on EXT.to")
-  jobs.ts      background timers: catalog refresh, Following check, finished downloads
+  jobs.ts      background timers: catalog refresh, finished downloads
 src/lib/release/     release names: parse → rank → plan → labels (shared by server and browser)
 src/lib/actions/     browser-side actions (downloads: add, pause, resume, remove)
-src/lib/types/       shared types, by topic: media, torrents, plans, downloads, follows, app
+src/lib/types/       shared types, by topic: media, torrents, plans, downloads, favorites, app
                      (types used by a single file stay next to that file's code)
-src/lib/state/       browser state (preferences, availability badges, follows, toasts…)
+src/lib/state/       browser state (preferences, availability badges, favorites, toasts…)
 src/lib/components/  UI components
 src/routes/api/      JSON endpoints – thin: check the input, call an action or service
-src/routes/          pages: Discover, Search, Following, Downloads, Settings, Login
+src/routes/          pages: Discover, Search, Favorites, Downloads, Settings, Login
 src/app.css          Tailwind v4 setup: colour/radius tokens (@theme) and the few shared classes
                      (btn, chip, seg, tag, spinner…). Everything else is Tailwind utilities in the markup.
 ```

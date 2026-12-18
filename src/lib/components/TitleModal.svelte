@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { fade, fly } from 'svelte/transition';
-	import { ExternalLink, RefreshCw, Search, X } from '@lucide/svelte';
+	import { ExternalLink, RefreshCw, Search, Star, X } from '@lucide/svelte';
 	import { page } from '$app/state';
 	import { api, isAbort } from '$lib/api';
 	import { ago, date } from '$lib/format';
@@ -13,10 +13,10 @@
 	import { loadSettings, settings } from '$lib/state/settings.svelte';
 	import { toast } from '$lib/state/toast.svelte';
 	import type { Owned, SearchResponse, TitleDetails } from '$lib/types';
-	import FollowPanel from './FollowPanel.svelte';
 	import NyaaSection from './NyaaSection.svelte';
 	import OwnedSeasons from './OwnedSeasons.svelte';
 	import TorrentList from './TorrentList.svelte';
+	import { favoriteBusy, favoriteKey, isFavorite, toggleFavorite } from '$lib/state/favorites.svelte';
 
 	const sel = $derived(page.state.title);
 	const extOn = $derived(app.status?.configured.ext ?? false);
@@ -26,12 +26,13 @@
 	let result = $state<SearchResponse | null>(null);
 	let extLoading = $state(false);
 	let extError = $state<string | null>(null);
-	let seasonLoading = $state<number | null>(null);
 	let activeSeason = $state<number | null>(null);
-	let selectedEpisodes = $state<number[]>([]);
+	let selectedEpisode = $state<number | null>(null);
 	let searchGeneration = 0;
 	let nameSearchGeneration = 0;
 	let dialog = $state<HTMLElement>();
+	const tvSeasons = $derived(details?.seasons.filter((season) => season.number > 0) ?? []);
+	const activeSeasonInfo = $derived(tvSeasons.find((season) => season.number === activeSeason) ?? null);
 
 	$effect(() => {
 		const s = sel;
@@ -63,8 +64,7 @@
 		result = null;
 		extError = null;
 		activeSeason = null;
-		selectedEpisodes = [];
-		seasonLoading = null;
+		selectedEpisode = null;
 		searchGeneration++;
 		nameSearchGeneration++;
 		nameLoading = false;
@@ -72,12 +72,14 @@
 		tabPicked = false;
 		nyaaCount = null;
 		try {
-			details = await api<TitleDetails>(`/api/tmdb/title/${s.type}/${s.id}`, { signal });
+			const loaded = await api<TitleDetails>(`/api/tmdb/title/${s.type}/${s.id}`, { signal });
+			details = loaded;
+			if (loaded.type === 'tv') activeSeason = loaded.seasons.find((season) => season.number > 0)?.number ?? null;
 		} catch (e) {
 			if (!isAbort(e)) detailsError = e instanceof Error ? e.message : String(e);
 			return;
 		}
-		if (enabled) await loadTorrents({ signal });
+		if (enabled && s.type === 'movie') await loadTorrents({ signal });
 	}
 
 	function searchUrl(d: TitleDetails, extra: Record<string, string> = {}) {
@@ -102,7 +104,7 @@
 			if (opts.refresh) extra.refresh = '1';
 			if (activeSeason !== null) {
 				extra.season = String(activeSeason);
-				if (selectedEpisodes.length) extra.episodes = selectedEpisodes.join(',');
+				if (selectedEpisode !== null) extra.episode = String(selectedEpisode);
 			}
 			const r = await api<SearchResponse>(searchUrl(d, extra), { signal: opts.signal });
 			if (details !== d || generation !== searchGeneration) return;
@@ -116,28 +118,28 @@
 		}
 	}
 
-	async function deepSeason(n: number | null) {
-		activeSeason = n;
-		selectedEpisodes = [];
-		result = null;
-		seasonLoading = n;
+	async function toggleTitleFavorite() {
+		const d = details;
+		if (!d) return;
 		try {
-			await loadTorrents();
-		} finally {
-			if (activeSeason === n) seasonLoading = null;
+			await toggleFavorite(d);
+			toast(isFavorite(d.type, d.id) ? 'Added to favorites' : 'Removed from favorites', 'success');
+		} catch (e) {
+			toast(e instanceof Error ? e.message : String(e), 'error');
 		}
 	}
 
-	async function searchEpisodes(n: number, episodes: number[]) {
+	function selectSeason(n: number) {
 		activeSeason = n;
-		selectedEpisodes = episodes;
+		selectedEpisode = null;
 		result = null;
-		seasonLoading = n;
-		try {
-			await loadTorrents();
-		} finally {
-			if (activeSeason === n) seasonLoading = null;
-		}
+		extError = null;
+	}
+
+	function selectEpisode(n: number | null) {
+		selectedEpisode = selectedEpisode === n ? null : n;
+		result = null;
+		extError = null;
 	}
 
 	// ---- tracker tabs (only when more than one tracker is turned on) -----------------------
@@ -217,7 +219,7 @@
 			if (d.type === 'tv') q.set('tmdbId', String(d.id));
 			if (activeSeason !== null) {
 				q.set('season', String(activeSeason));
-				if (selectedEpisodes.length) q.set('episodes', selectedEpisodes.join(','));
+				if (selectedEpisode !== null) q.set('episode', String(selectedEpisode));
 			}
 			const r = await api<SearchResponse>(`/api/ext/search?${q}`);
 			if (details !== d || !result || generation !== nameSearchGeneration) return;
@@ -345,11 +347,16 @@
 						<a class="btn sm ghost text-fg-2" href="https://www.themoviedb.org/{d.type}/{d.id}" target="_blank" rel="noreferrer"
 							>TMDB <ExternalLink size={13} /></a
 						>
+						<button
+							class="btn sm ghost text-fg-2"
+							onclick={toggleTitleFavorite}
+							disabled={favoriteBusy.has(favoriteKey(d.type, d.id))}
+							aria-pressed={isFavorite(d.type, d.id)}
+						>
+							<Star size={13} fill={isFavorite(d.type, d.id) ? 'currentColor' : 'none'} />
+							{isFavorite(d.type, d.id) ? 'Favorited' : 'Favorite'}
+						</button>
 					</div>
-
-					{#if d.type === 'tv' && d.imdb && extOn && app.status?.configured.qbit && d.status !== 'Ended' && d.status !== 'Canceled'}
-						<FollowPanel {d} />
-					{/if}
 
 					{#if tabbed}
 						<div class="mt-7 mb-4 flex gap-1 border-b border-line" role="tablist" aria-label="Trackers">
@@ -382,12 +389,14 @@
 							<span class="text-[12.5px] text-muted">
 								{#if d.type === 'movie'}
 									Top 50 by size · preferred quality first
-								{:else if activeSeason === null}
-									Top 50 across all seasons · preferred quality first · packs excluded
-								{:else if selectedEpisodes.length}
-									Top 50 per selected episode · preferred quality first · packs excluded
+								{:else if selectedEpisode !== null}
+									Top 50 for the selected episode · preferred quality first · packs excluded
 								{:else}
-									Top 3 per aired episode in season {activeSeason} · preferred quality first · packs excluded
+									{#if activeSeason !== null}
+										Top 50 for season {activeSeason} · preferred quality first
+									{:else}
+										Select a season to search
+									{/if}
 								{/if}
 							</span>
 							{#if result}
@@ -396,7 +405,7 @@
 								</span>
 							{/if}
 							<span class="flex-1"></span>
-							{#if extOn && result}
+							{#if d.type === 'movie' && extOn && result}
 								<button
 									class="group btn sm"
 									onclick={() => loadTorrents({ refresh: true })}
@@ -407,6 +416,48 @@
 								</button>
 							{/if}
 						</div>
+
+						{#if d.type === 'tv'}
+							<div class="mb-4 flex flex-col gap-2.5 rounded-sm border border-line bg-elev p-3">
+								<div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Choose a season">
+									<span class="mr-1 text-[12.5px] text-muted">Season</span>
+									{#each tvSeasons as s (s.number)}
+										<button class="chip sm" class:active={activeSeason === s.number} onclick={() => selectSeason(s.number)}>
+											S{s.number}
+										</button>
+									{/each}
+									{#if !tvSeasons.length}<span class="text-[12.5px] text-muted">No seasons available</span>{/if}
+								</div>
+								{#if activeSeasonInfo}
+									<div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by episode">
+										<span class="mr-1 text-[12.5px] text-muted">Episode</span>
+										<button class="chip sm" class:active={selectedEpisode === null} onclick={() => selectEpisode(null)}>All</button>
+										{#each Array.from({ length: activeSeasonInfo.episodes }, (_, index) => index + 1) as episode (episode)}
+											<button
+												class="chip sm"
+												class:active={selectedEpisode === episode}
+												onclick={() => selectEpisode(episode)}
+											>
+												E{String(episode).padStart(2, '0')}
+											</button>
+										{/each}
+									</div>
+								{/if}
+								<div class="flex flex-wrap items-center gap-2">
+									<button
+										class="btn sm primary"
+										onclick={() => loadTorrents({ refresh: !!result })}
+										disabled={!extOn || activeSeason === null || extLoading}
+									>
+										{#if extLoading}<span class="spinner"></span>{:else}<Search size={14} />{/if}
+										Search
+									</button>
+									<span class="text-[12.5px] text-muted">
+										Choose a season, optionally choose an episode, then search manually.
+									</span>
+								</div>
+							</div>
+						{/if}
 
 						{#if !extOn}
 							<div class="rounded-sm border border-dashed border-line-strong bg-elev p-3.5 text-fg-2">
@@ -427,10 +478,6 @@
 								seasons={d.seasons}
 								airing={d.type === 'tv' ? airingSeasons(d) : []}
 								{owned}
-								onseason={deepSeason}
-								onepisodes={searchEpisodes}
-								{selectedEpisodes}
-								{seasonLoading}
 							/>
 							{#if d.imdb && (!result.torrents.length || nameSearched)}
 								<form class="mt-3 flex flex-col gap-2" onsubmit={searchByName}>
@@ -451,6 +498,10 @@
 									<span class="text-[12.5px] text-muted">Results may include other titles.</span>
 								</form>
 							{/if}
+						{:else if d.type === 'tv'}
+							<p class="text-[12.5px] text-muted">
+								Select a season and press Search to see up to 50 results. You can then choose an episode and search again.
+							</p>
 						{/if}
 					</section>
 

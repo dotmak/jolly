@@ -31,7 +31,7 @@
 	onMount(() => {
 		void (async () => {
 			const s = settings.value ?? (await loadSettings().catch(() => null));
-			if (s?.nyaa.enabled && s.nyaa.autoSearch && isJapaneseAnimation) run();
+			if (d.type === 'movie' && s?.nyaa.enabled && s.nyaa.autoSearch && isJapaneseAnimation) run();
 		})();
 	});
 

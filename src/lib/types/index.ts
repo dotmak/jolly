@@ -7,5 +7,5 @@ export type * from './media';
 export type * from './torrents';
 export type * from './plans';
 export type * from './downloads';
-export type * from './follows';
+export type * from './favorites';
 export type * from './app';
