@@ -53,7 +53,7 @@
 				</div>
 			{/if}
 			<div class="pointer-events-none absolute inset-x-2 top-2 flex flex-wrap gap-1">
-				<AvailabilityBadge {avail} {checking} />
+				{#if !item.inLibrary}<AvailabilityBadge {avail} {checking} />{/if}
 			</div>
 			{#if item.inLibrary}
 				<span

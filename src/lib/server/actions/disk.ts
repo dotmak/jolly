@@ -185,8 +185,90 @@ export async function diskEpisodes(s: SeriesRef): Promise<Episodes | null> {
 	return value;
 }
 
+interface MovieRef {
+	id: number;
+	title: string;
+	year: number | null;
+}
+
+interface MovieFile {
+	name: string;
+	folders: string[];
+}
+
+let movieFilesCache: { at: number; files: MovieFile[] } | null = null;
+let movieFilesLoading: Promise<MovieFile[] | null> | null = null;
+
+async function movieFiles(): Promise<MovieFile[] | null> {
+	if (libraryMode() !== 'fs') return null;
+	if (movieFilesCache && Date.now() - movieFilesCache.at < TTL) return movieFilesCache.files;
+	movieFilesLoading ??= (async () => {
+		const root = await localPath([]);
+		if (!root) return null;
+		const files: MovieFile[] = [];
+		const budget = { left: MAX_ENTRIES };
+		const walkFiles = async (dir: string, depth: number, folders: string[]) => {
+			if (depth > MAX_DEPTH || budget.left <= 0) return;
+			let entries;
+			try {
+				entries = await readdir(dir, { withFileTypes: true });
+			} catch {
+				return;
+			}
+			for (const entry of entries) {
+				if (--budget.left <= 0 || entry.name.startsWith('.') || entry.name.startsWith('$')) continue;
+				if (entry.isDirectory()) {
+					await walkFiles(path.join(dir, entry.name), depth + 1, [...folders, entry.name]);
+				} else if (VIDEO.test(entry.name) && !SAMPLE.test(entry.name)) {
+					files.push({ name: entry.name, folders });
+				}
+			}
+		};
+		await walkFiles(root, 0, []);
+		return files;
+	})().finally(() => {
+		movieFilesLoading = null;
+	});
+	const files = await movieFilesLoading;
+	if (files) movieFilesCache = { at: Date.now(), files };
+	return files;
+}
+
+function movieNameMatches(name: string, movie: MovieRef): boolean {
+	if (matchesTitle(name, movie)) return true;
+	const normalized = normTitle(name.replace(VIDEO, ''));
+	const title = normTitle(movie.title);
+	if (!title || !normalized.startsWith(title)) return false;
+	const suffix = normalized.slice(title.length);
+	if (!suffix) return true;
+	if (/^(?:19|20)\d{2}/.test(suffix))
+		return !movie.year || suffix.startsWith(String(movie.year));
+	return /^(?:2160p|1080p|720p|480p|bluray|webdl|web|hdtv|brrip|dvdrip|remux|uhd|4k)/.test(suffix);
+}
+
+/** Match movies in the mounted media folder without requiring Jellyfin. */
+export async function moviesOnDisk(items: MovieRef[]): Promise<Set<number>> {
+	if (!items.length) return new Set();
+	const files = await movieFiles();
+	if (!files?.length) return new Set();
+	const found = new Set<number>();
+	for (const movie of items) {
+		if (
+			files.some(
+				(file) =>
+					file.folders.some((folder) => movieNameMatches(folder, movie)) ||
+					movieNameMatches(file.name, movie)
+			)
+		)
+			found.add(movie.id);
+	}
+	return found;
+}
+
 /** Forget cached results, e.g. after files were deleted. */
 export function forgetDisk(tmdbId?: number): void {
-	if (tmdbId === undefined) cache.clear();
-	else cache.delete(tmdbId);
+	if (tmdbId === undefined) {
+		cache.clear();
+		movieFilesCache = null;
+	} else cache.delete(tmdbId);
 }

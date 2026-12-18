@@ -1,8 +1,9 @@
 import type { MediaItem, MediaType } from '$lib/types';
+import { moviesOnDisk } from '$lib/server/actions/disk';
 import { cfg, configured } from '$lib/server/core/config';
 import { errMsg } from '$lib/server/core/http';
 
-/** Optional Jellyfin integration: "already in library" badges + library refresh. */
+/** Jellyfin index checks complement mounted-library checks and trigger refreshes after downloads. */
 
 interface Bucket {
 	imdb: Set<string>;
@@ -72,12 +73,18 @@ async function libraryIndex(): Promise<LibraryIndex | null> {
 	return index;
 }
 
-export async function markInLibrary(items: { id: number; type: MediaType; imdb: string | null; inLibrary?: boolean }[]) {
+export async function markInLibrary(
+	items: Pick<MediaItem, 'id' | 'type' | 'title' | 'year' | 'imdb' | 'inLibrary'>[]
+) {
+	const movieHits = await moviesOnDisk(
+		items.filter((item) => item.type === 'movie').map(({ id, title, year }) => ({ id, title, year }))
+	);
 	const idx = await libraryIndex();
-	if (!idx) return;
 	for (const it of items) {
-		const b = idx[it.type];
-		it.inLibrary = b.tmdb.has(String(it.id)) || (!!it.imdb && b.imdb.has(it.imdb));
+		const b = idx?.[it.type];
+		it.inLibrary =
+			movieHits.has(it.id) ||
+			!!b && (b.tmdb.has(String(it.id)) || (!!it.imdb && b.imdb.has(it.imdb)));
 	}
 }
 

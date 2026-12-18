@@ -31,6 +31,8 @@ export async function list(): Promise<Favorite[]> {
 	const libraryItems = items.map((item) => ({
 		id: item.tmdbId,
 		type: item.type,
+		title: item.title,
+		year: item.year,
 		imdb: null as string | null,
 		inLibrary: false
 	}));

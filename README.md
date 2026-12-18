@@ -25,7 +25,7 @@ TMDB (popular per platform) ─► IMDb id ─► EXT.to search ─► pick fold
 - **nyaa.si (optional, for anime)**: turn it on in **Settings**. Titles then get an *On nyaa.si* section, searched by button; Japanese anime movies can be searched automatically if enabled. Series searches stay manual. Queries use the romaji title. Downloads go to qBittorrent the same way. Anime release names (`[Group] Title - 05 (1080p)`) are parsed for episode, quality and group.
 - **Settings page**: torrent sources (EXT.to connection, nyaa.si category and filter), the status of each connection, and this device's display size.
 - **Downloads**: live qBittorrent view with pause/resume.
-- **Jellyfin (optional)**: a checkmark on posters for titles already in the Jellyfin library, plus a library scan when a download finishes.
+- **Library status**: posters show a checkmark for movies found in the mounted `LIBRARY_ROOT` or the Jellyfin library; the EXT.to availability count is hidden for those movies. Jellyfin can also scan the library when a download finishes.
 - **TVs and other devices**: open it from any device on your network. TVs get a smaller UI automatically, and the **− 100% +** control in the header sets the size per device.
 
 ### EXT.to availability searches
