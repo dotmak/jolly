@@ -1,5 +1,6 @@
 import type { Favorite, FavoriteRequest } from '$lib/types';
 import { db } from '$lib/server/core/db';
+import { markInLibrary } from '$lib/server/services/jellyfin';
 import * as tmdb from '$lib/server/services/tmdb';
 
 interface Row {
@@ -22,15 +23,24 @@ function map(row: Row): Favorite {
 	};
 }
 
-export function list(): Favorite[] {
+export async function list(): Promise<Favorite[]> {
 	const rows = db()
 		.prepare('SELECT * FROM favorites ORDER BY saved_at DESC, title COLLATE NOCASE')
 		.all() as unknown as Row[];
-	return rows.map(map);
+	const items = rows.map(map);
+	const libraryItems = items.map((item) => ({
+		id: item.tmdbId,
+		type: item.type,
+		imdb: null as string | null,
+		inLibrary: false
+	}));
+	await markInLibrary(libraryItems);
+	return items.map((item, index) => ({ ...item, inLibrary: libraryItems[index].inLibrary }));
 }
 
 export async function add(request: FavoriteRequest): Promise<Favorite> {
 	const title = await tmdb.details(request.type, request.tmdbId);
+	await markInLibrary([title]);
 	const savedAt = Date.now();
 	db()
 		.prepare(
@@ -41,7 +51,7 @@ export async function add(request: FavoriteRequest): Promise<Favorite> {
 	const row = db()
 		.prepare('SELECT * FROM favorites WHERE media_type = ? AND tmdb_id = ?')
 		.get(title.type, title.id) as unknown as Row;
-	return map(row);
+	return { ...map(row), inLibrary: title.inLibrary };
 }
 
 export function remove(request: FavoriteRequest): void {

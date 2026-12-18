@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Star } from '@lucide/svelte';
+	import { Check, Star } from '@lucide/svelte';
 	import type { Availability, MediaItem } from '$lib/types';
 	import { favoriteBusy, favoriteKey, isFavorite, toggleFavorite } from '$lib/state/favorites.svelte';
 	import { toast } from '$lib/state/toast.svelte';
@@ -54,11 +54,16 @@
 			{/if}
 			<div class="pointer-events-none absolute inset-x-2 top-2 flex flex-wrap gap-1">
 				<AvailabilityBadge {avail} {checking} />
-				{#if item.inLibrary}<span
-						class="inline-flex h-5.5 items-center rounded-[6px] bg-blue/90 px-1.75 text-[11px] font-bold text-[#06142b]"
-						title="Already in your Jellyfin library">In library</span
-					>{/if}
 			</div>
+			{#if item.inLibrary}
+				<span
+					class="absolute top-2 right-2 grid size-8 place-items-center rounded-full border border-green/70 bg-green text-[#06140f] shadow-sm"
+					title="Already in your Jellyfin library"
+					aria-label="Already in your Jellyfin library"
+				>
+					<Check size={17} strokeWidth={3} />
+				</span>
+			{/if}
 			{#if item.rating > 0}<span
 					class="absolute right-2 bottom-2 rounded-[6px] bg-bg/75 px-1.75 py-0.5 text-[11.5px] font-semibold text-[#fcd34d] backdrop-blur-sm"
 					title={item.ratingSource === 'imdb' ? `IMDb ${item.rating.toFixed(1)} (${item.votes.toLocaleString()} votes)` : 'TMDB rating'}
@@ -66,7 +71,7 @@
 				>{/if}
 		</button>
 		<button
-			class="absolute top-2 right-2 z-10 grid size-8 place-items-center rounded-full border border-line bg-bg/85 text-fg shadow-sm backdrop-blur-sm transition-colors hover:bg-surface-2"
+			class="absolute bottom-2 left-2 z-10 grid size-8 place-items-center rounded-full border border-line bg-bg/85 text-fg shadow-sm backdrop-blur-sm transition-colors hover:bg-surface-2"
 			onclick={toggle}
 			disabled={favoriteBusy.has(key)}
 			aria-label={saved ? `Remove ${item.title} from favorites` : `Add ${item.title} to favorites`}

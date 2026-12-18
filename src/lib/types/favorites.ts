@@ -7,6 +7,7 @@ export interface Favorite {
 	year: number | null;
 	poster: string | null;
 	savedAt: number;
+	inLibrary?: boolean;
 }
 
 export interface FavoriteRequest {

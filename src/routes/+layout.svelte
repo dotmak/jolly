@@ -9,11 +9,9 @@
 		const typing = (el: EventTarget | null) =>
 			el instanceof HTMLElement && (el.isContentEditable || el.tagName === 'TEXTAREA' ||
 				(el.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'submit', 'range'].includes((el as HTMLInputElement).type)));
-		/** the visible area is much shorter than the page (and not just pinch-zoomed) = keyboard */
-		const squeezed = () => !!vv && vv.scale <= 1.01 && window.innerHeight - vv.height > 150;
 
 		const update = () => {
-			const open = typing(document.activeElement) || squeezed();
+			const open = typing(document.activeElement);
 			if (open) {
 				clearTimeout(timer);
 				kbOpen = true;
@@ -21,7 +19,7 @@
 				// keyboard is closing: wait for its animation, then reset the viewport and show the bar again
 				clearTimeout(timer);
 				timer = setTimeout(() => {
-					if (typing(document.activeElement) || squeezed()) return;
+					if (typing(document.activeElement)) return;
 					if (vv && (Math.abs(vv.offsetTop) > 1 || Math.abs(vv.offsetLeft) > 1)) window.scrollTo(window.scrollX, window.scrollY);
 					kbOpen = false;
 				}, 250);
@@ -31,41 +29,15 @@
 
 		document.addEventListener('focusin', update);
 		document.addEventListener('focusout', onFocusOut);
-		vv?.addEventListener('resize', update);
 		return () => {
 			clearTimeout(timer);
 			document.removeEventListener('focusin', update);
 			document.removeEventListener('focusout', onFocusOut);
-			vv?.removeEventListener('resize', update);
 		};
 	});
 
-	/*
-	 * iOS home-screen app: after a page change or the keyboard closing, WebKit sometimes ends up with a viewport
-	 * that is shorter than the screen (by about the status-bar height), which leaves the fixed tab bar floating
-	 * above the bottom edge. We measure how much shorter it is compared with the start-up state and move the
-	 * bar down by that amount. Does nothing in a normal browser tab.
-	 */
-	let barShift = $state(0);
-	let baseGap: number | null = null;
-	const standalone = () =>
-		(navigator as Navigator & { standalone?: boolean }).standalone === true || matchMedia('(display-mode: standalone)').matches;
-
-	function measureBar() {
-		if (!standalone() || kbOpen || !matchMedia('(orientation: portrait)').matches) return;
-		const vv = window.visualViewport;
-		const visible = Math.min(window.innerHeight, vv ? vv.height + vv.offsetTop : window.innerHeight);
-		const gap = screen.height - visible;
-		baseGap ??= Math.max(0, gap);
-		const extra = gap - baseGap;
-		barShift = extra > 8 && extra < 120 ? Math.round(extra) : 0;
-	}
-	function measureSoon() {
-		for (const ms of [0, 250, 800]) setTimeout(measureBar, ms);
-	}
-
 	import '../app.css';
-	import { onMount, untrack } from 'svelte';
+	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { api } from '$lib/api';
 	import { bytes } from '$lib/format';
@@ -79,30 +51,6 @@
 	import { toast } from '$lib/state/toast.svelte';
 
 	let { children } = $props();
-
-	$effect(() => {
-		const vv = window.visualViewport;
-		measureSoon();
-		const on = () => measureSoon();
-		window.addEventListener('resize', on);
-		window.addEventListener('orientationchange', on);
-		window.addEventListener('pageshow', on);
-		document.addEventListener('visibilitychange', on);
-		document.addEventListener('focusout', on);
-		vv?.addEventListener('resize', on);
-		return () => {
-			window.removeEventListener('resize', on);
-			window.removeEventListener('orientationchange', on);
-			window.removeEventListener('pageshow', on);
-			document.removeEventListener('visibilitychange', on);
-			document.removeEventListener('focusout', on);
-			vv?.removeEventListener('resize', on);
-		};
-	});
-	$effect(() => {
-		void page.url.pathname;
-		untrack(measureSoon);
-	});
 
 	const isLogin = $derived(page.url.pathname === '/login');
 	const nav = [
@@ -245,11 +193,15 @@
 		{@render children()}
 	</main>
 
-	<!-- Phones: the sections move to a bottom tab bar, within thumb reach. -->
+	<TitleModal />
+	<SaveDialog />
+	</div>
+
+	<!-- Keep the mobile bar outside the page's flex layout so short pages cannot move it. -->
 	<nav
 		class:!hidden={kbOpen}
 		class="fixed inset-x-0 bottom-0 z-100 hidden h-[calc(60px+env(safe-area-inset-bottom))] border-t border-line bg-bg/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-md backdrop-saturate-150 max-[700px]:grid"
-		style={`grid-template-columns: repeat(${nav.length}, minmax(0, 1fr));${barShift ? ` transform: translateY(${barShift}px);` : ''}`}
+		style={`grid-template-columns: repeat(${nav.length}, minmax(0, 1fr))`}
 		aria-label="Sections"
 	>
 		{#each nav as n (n.href)}
@@ -266,10 +218,6 @@
 			</a>
 		{/each}
 	</nav>
-
-	<TitleModal />
-	<SaveDialog />
-	</div>
 {/if}
 
 <Toasts />

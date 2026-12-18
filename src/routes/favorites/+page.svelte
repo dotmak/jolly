@@ -19,7 +19,8 @@
 				backdrop: null,
 				rating: 0,
 				votes: 0,
-				imdb: null
+				imdb: null,
+				inLibrary: item.inLibrary
 			})
 		)
 	);

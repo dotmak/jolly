@@ -12,7 +12,7 @@ function request(value: unknown): FavoriteRequest {
 	return { type: type as MediaType, tmdbId };
 }
 
-export const GET = route(async () => ({ favorites: favorites.list() }));
+export const GET = route(async () => ({ favorites: await favorites.list() }));
 
 export const POST = route(async ({ request: req }) =>
 	favorites.add(request(await req.json()))
